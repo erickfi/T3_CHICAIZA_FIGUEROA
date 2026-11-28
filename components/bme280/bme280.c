@@ -38,10 +38,14 @@ typedef struct {
 
 static i2c_master_bus_handle_t s_bus = NULL;
 static i2c_master_dev_handle_t s_dispositivo = NULL;
-static SemaphoreHandle_t s_mutex = NULL;
+
 static calibracion_t s_cal;
-static bme280_estado_t s_estado;
-static uint32_t s_periodo_ms = 0;
+
+/* Identificador fijado durante la inicializacion. */
+static uint8_t s_id = 0U;
+
+static uint32_t s_periodo_ms = 0U;
+
 
 /* Convierte dos bytes little-endian a enteros de 16 bits. */
 static uint16_t u16_le(const uint8_t *bytes)
@@ -123,7 +127,7 @@ static esp_err_t leer_calibracion(bool es_bme)
  * t_fine debe calcularse con temperatura ANTES que presion y humedad.
  */
 static bool compensar(int32_t adc_t, int32_t adc_p, int32_t adc_h,
-                      bool es_bme, bme280_estado_t *muestra)
+                      bool es_bme, registro_medida_t *muestra)
 {
     double v1 = ((double)adc_t / 16384.0 - s_cal.t1 / 1024.0) * s_cal.t2;
     double tbase = (double)adc_t / 131072.0 - s_cal.t1 / 8192.0;
@@ -170,7 +174,7 @@ static bool compensar(int32_t adc_t, int32_t adc_p, int32_t adc_h,
     muestra->humedad_pct = (float)humedad;
     muestra->tiene_humedad = es_bme;
     muestra->instante_us = esp_timer_get_time();
-    muestra->muestra_valida = true;
+    
     return true;
 }
 

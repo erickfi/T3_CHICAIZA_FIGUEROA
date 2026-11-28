@@ -1,9 +1,8 @@
+#ifndef T3_BME280_H
+#define T3_BME280_H
 
-#ifndef T1_BME280_H
-#define T1_BME280_H
-
-#include <stdbool.h>
 #include <stdint.h>
+
 #include "driver/gpio.h"
 #include "esp_err.h"
 
@@ -15,29 +14,11 @@ typedef struct {
     uint32_t periodo_ms;
 } bme280_config_t;
 
-/* Ultima medida y estado del sensor. */
-typedef struct {
-    uint8_t id;
-    uint8_t direccion;
-    bool muestra_valida;
-    bool tiene_humedad;
-
-    float temperatura_c;
-    float presion_hpa;
-    float humedad_pct;
-
-    int64_t instante_us;
-    uint32_t errores_lectura;
-} bme280_estado_t;
-
 esp_err_t bme280_iniciar(
     const bme280_config_t *config
 );
 
-esp_err_t bme280_obtener_estado(
-    bme280_estado_t *estado
-);
-
+/* Adquiere una medida y la publica en el registro. */
 esp_err_t bme280_leer(void);
 
 #endif

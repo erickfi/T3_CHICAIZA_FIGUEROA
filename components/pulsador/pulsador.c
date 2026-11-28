@@ -1,4 +1,5 @@
 #include "pulsador.h"
+#include "guardiana.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,7 +21,7 @@ static const char *TAG = "PULSADOR";
 
 
 /* ---------------------------------------------------------
- * CONFIGURACION Y OBJETOS DE FREERTOS
+ * CONFIGURACION Y OBJETOS FREERTOS
  * --------------------------------------------------------- */
 
 static SemaphoreHandle_t s_semaforo = NULL;
@@ -34,38 +35,30 @@ static bool s_iniciado = false;
 
 
 /* ---------------------------------------------------------
- * CONTADOR DE FLANCOS
+ * CONTADORES DE FLANCOS
  * --------------------------------------------------------- */
 
-/*
- * La ISR incrementa los contadores.
- * La consola puede consultar y reiniciar s_flancos.
- *
- * El mismo spinlock protege ambos accesos.
- */
 static portMUX_TYPE s_mux_flancos =
     portMUX_INITIALIZER_UNLOCKED;
 
+/* Contador reiniciable desde la consola de P3. */
 static uint32_t s_flancos = 0U;
 
-/*
- * Flancos que no generan un aviso adicional.
- * Se conserva el nombre publico del Taller 2.
- */
 static uint32_t s_flancos_perdidos = 0U;
+
+/*
+ * T3 - P4:
+ * Numero de flanco desde el arranque.
+ * Independiente del contador reiniciable de P3.
+ * Solo lo modifica la ISR.
+ */
+static uint32_t s_numero_flanco = 0U;
 
 
 /* ---------------------------------------------------------
- * INSTANTE ASOCIADO AL AVISO PENDIENTE
+ * AVISO PENDIENTE DE P3
  * --------------------------------------------------------- */
 
-/*
- * El instante se almacena en 32 bits.
- *
- * s_pendiente evita que un nuevo flanco sobrescriba
- * el instante anterior entre la toma del semaforo
- * y la copia del instante por la tarea.
- */
 static portMUX_TYPE s_mux_aviso =
     portMUX_INITIALIZER_UNLOCKED;
 
@@ -74,7 +67,7 @@ static bool s_pendiente = false;
 
 
 /* ---------------------------------------------------------
- * ESTADO Y ESTADISTICAS DE LA TAREA
+ * ESTADO Y ESTADISTICAS
  * --------------------------------------------------------- */
 
 static portMUX_TYPE s_mux_estado =
@@ -84,14 +77,12 @@ static uint32_t s_pulsaciones = 0U;
 
 static pulsador_latencia_t s_latencia;
 
-
-/* Callback heredado del Taller 2. */
 static pulsador_callback_t s_callback = NULL;
 static void *s_contexto_callback = NULL;
 
 
 /* ---------------------------------------------------------
- * RUTINA DE INTERRUPCION DEL PULSADOR
+ * RUTINA DE INTERRUPCION
  * --------------------------------------------------------- */
 
 static void pulsador_isr(void *argumento)
@@ -99,29 +90,36 @@ static void pulsador_isr(void *argumento)
     (void)argumento;
 
     /*
-     * Capturar el instante al comenzar la ISR.
-     * El truncamiento a uint32_t es intencionado.
+     * Capturar el instante UNA SOLA VEZ.
+     *
+     * P3 utiliza los 32 bits inferiores.
+     * P4 conserva el instante completo de 64 bits.
      */
-    const uint32_t instante_us =
-        (uint32_t)esp_timer_get_time();
+    const int64_t instante_us =
+        esp_timer_get_time();
 
+    /*
+     * Variable comun para las dos operaciones FromISR.
+     * Se inicializa una sola vez.
+     */
     BaseType_t despertada = pdFALSE;
 
     bool publicar = false;
 
-    /*
-     * El semaforo binario no acumula varios avisos.
-     *
-     * Si ya hay uno pendiente, conservar el instante
-     * del primer flanco.
-     */
+
+    /* -----------------------------------------------------
+     * P3: AVISO MEDIANTE SEMAFORO BINARIO
+     * ----------------------------------------------------- */
+
     if (uxSemaphoreGetCountFromISR(s_semaforo) == 0U) {
 
         portENTER_CRITICAL_ISR(&s_mux_aviso);
 
         if (!s_pendiente) {
 
-            s_instante_flanco_us = instante_us;
+            s_instante_flanco_us =
+                (uint32_t)instante_us;
+
             s_pendiente = true;
             publicar = true;
         }
@@ -141,10 +139,11 @@ static void pulsador_isr(void *argumento)
         );
     }
 
-    /*
-     * Contabilizar todos los flancos atendidos por la ISR,
-     * incluso los que no generan un nuevo aviso.
-     */
+
+    /* -----------------------------------------------------
+     * CONTADORES P3
+     * ----------------------------------------------------- */
+
     portENTER_CRITICAL_ISR(&s_mux_flancos);
 
     ++s_flancos;
@@ -156,11 +155,33 @@ static void pulsador_isr(void *argumento)
 
     portEXIT_CRITICAL_ISR(&s_mux_flancos);
 
+
+    /* -----------------------------------------------------
+     * P4: ENVIO DE TODOS LOS FLANCOS A LA GUARDIANA
+     * ----------------------------------------------------- */
+
+    const uint32_t numero =
+        ++s_numero_flanco;
+
     /*
-     * Solicitar el cambio de tarea al salir de la ISR.
+     * Enviar incluso si el semaforo de P3 ya estaba
+     * disponible y no se genero un nuevo aviso.
      *
-     * Variante compatible con el port utilizado
-     * anteriormente en el proyecto.
+     * No reiniciar despertada.
+     * No escribir por UART desde la ISR.
+     */
+    (void)guardiana_enviar_flanco_isr(
+        instante_us,
+        numero,
+        &despertada
+    );
+
+
+    /*
+     * Solicitar el cambio UNA SOLA VEZ al final.
+     *
+     * Tanto P3 como P4 pueden haber despertado
+     * una tarea de mayor prioridad.
      */
     if (despertada == pdTRUE) {
 
@@ -170,10 +191,12 @@ static void pulsador_isr(void *argumento)
 
 
 /* ---------------------------------------------------------
- * ACTUALIZACION DE ESTADISTICAS
+ * ACTUALIZACION DE ESTADISTICAS P3
  * --------------------------------------------------------- */
 
-static void registrar_latencia(uint32_t latencia_us)
+static void registrar_latencia(
+    uint32_t latencia_us
+)
 {
     portENTER_CRITICAL(&s_mux_estado);
 
@@ -226,19 +249,12 @@ static void tarea_pulsador(void *argumento)
     for (;;) {
 
         /*
-         * Si el semaforo ya esta disponible,
-         * el aviso llego mientras la tarea estaba ocupada.
-         *
-         * Este aviso sirve para el antirrebote,
-         * pero no para medir latencia de despertar.
+         * Un aviso ya pendiente no representa
+         * latencia de despertar de la tarea.
          */
         const bool aviso_pendiente =
             uxSemaphoreGetCount(s_semaforo) != 0U;
 
-        /*
-         * Esperar un aviso de la ISR.
-         * No es un cerrojo: se espera sin plazo.
-         */
         if (xSemaphoreTake(
                 s_semaforo,
                 portMAX_DELAY
@@ -248,8 +264,7 @@ static void tarea_pulsador(void *argumento)
         }
 
         /*
-         * Leer primero el instante del flanco.
-         * Liberar despues el almacenamiento del aviso.
+         * Copiar primero el instante del flanco.
          */
         uint32_t flanco_us;
 
@@ -261,29 +276,17 @@ static void tarea_pulsador(void *argumento)
         portEXIT_CRITICAL(&s_mux_aviso);
 
         /*
-         * Leer el reloj DESPUES de copiar el flanco.
+         * Leer despues el reloj.
          */
         const int64_t ahora_us =
             esp_timer_get_time();
 
-        /*
-         * Resta sin signo de dos instantes de 32 bits.
-         * Correcta incluso al desbordar el contador.
-         */
         const uint32_t latencia_us =
             (uint32_t)ahora_us - flanco_us;
 
-        /*
-         * Reconstruir el instante de 64 bits utilizado
-         * por el mecanismo de antirrebote.
-         */
         const int64_t instante_us =
             ahora_us - (int64_t)latencia_us;
 
-        /*
-         * Medir antes del antirrebote, de las trazas
-         * y de cualquier operacion sobre el LED.
-         */
         if (aviso_pendiente) {
 
             registrar_aviso_ocupada();
@@ -295,7 +298,7 @@ static void tarea_pulsador(void *argumento)
 
 
         /* -------------------------------------------------
-         * ANTIRREBOTE HEREDADO DEL TALLER 2
+         * ANTIRREBOTE
          * ------------------------------------------------- */
 
         if (ultimo_cambio_us >= 0 &&
@@ -305,9 +308,6 @@ static void tarea_pulsador(void *argumento)
             continue;
         }
 
-        /*
-         * Confirmar el nivel fuera de la ISR.
-         */
         vTaskDelay(
             pdMS_TO_TICKS(s_antirrebote_ms)
         );
@@ -323,29 +323,19 @@ static void tarea_pulsador(void *argumento)
         estaba_pulsado = esta_pulsado;
         ultimo_cambio_us = instante_us;
 
-        /*
-         * Solo se cuenta la transicion hacia
-         * el estado de pulsado.
-         */
         if (esta_pulsado) {
-
-            uint32_t numero;
 
             portENTER_CRITICAL(&s_mux_estado);
 
-            numero = ++s_pulsaciones;
+            ++s_pulsaciones;
 
             portEXIT_CRITICAL(&s_mux_estado);
 
-            ESP_LOGI(
-                TAG,
-                "Pulsacion valida: %" PRIu32,
-                numero
-            );
-
             /*
+             * No imprimir aqui los flancos.
+             * Su salida corresponde a la guardiana.
+             *
              * Mantener el comportamiento del LED.
-             * El callback se ejecuta en contexto de tarea.
              */
             if (s_callback != NULL) {
 
@@ -403,10 +393,7 @@ esp_err_t pulsador_iniciar(
     }
 
     /*
-     * La instalacion del servicio de interrupcion
-     * debe realizarse desde CPU0.
-     *
-     * En el proyecto, se llama desde app_main().
+     * La ISR y la tarea deben estar en CPU0.
      */
     if (xPortGetCoreID() != PULSADOR_NUCLEO) {
 
@@ -424,6 +411,7 @@ esp_err_t pulsador_iniciar(
 
     s_flancos = 0U;
     s_flancos_perdidos = 0U;
+    s_numero_flanco = 0U;
     s_pulsaciones = 0U;
 
     s_instante_flanco_us = 0U;
@@ -432,8 +420,7 @@ esp_err_t pulsador_iniciar(
     s_latencia = (pulsador_latencia_t){0};
 
     /*
-     * Crear el semaforo ANTES de habilitar la ISR.
-     * El semaforo binario se crea inicialmente vacio.
+     * El semaforo debe existir antes de la ISR.
      */
     s_semaforo = xSemaphoreCreateBinary();
 
@@ -442,7 +429,6 @@ esp_err_t pulsador_iniciar(
         return ESP_ERR_NO_MEM;
     }
 
-    /* Configuracion electrica heredada del Taller 2. */
     gpio_config_t cfg = {
         .pin_bit_mask = (1ULL << s_gpio),
         .mode = GPIO_MODE_INPUT,
@@ -458,10 +444,6 @@ esp_err_t pulsador_iniciar(
         goto error_semaforo;
     }
 
-    /*
-     * La tarea debe ejecutarse en el mismo nucleo
-     * que la rutina de interrupcion.
-     */
     if (xTaskCreatePinnedToCore(
             tarea_pulsador,
             "tarea_pulsador",
@@ -477,12 +459,6 @@ esp_err_t pulsador_iniciar(
         goto error_semaforo;
     }
 
-    /*
-     * Instalar el servicio desde CPU0.
-     *
-     * No aceptar un servicio previamente instalado
-     * si no podemos garantizar su afinidad.
-     */
     error = gpio_install_isr_service(0);
 
     if (error != ESP_OK) {
@@ -501,10 +477,6 @@ esp_err_t pulsador_iniciar(
         goto error_servicio;
     }
 
-    /*
-     * Mantener la deteccion de ambos flancos:
-     * pulsacion y liberacion.
-     */
     error = gpio_set_intr_type(
         s_gpio,
         GPIO_INTR_ANYEDGE
@@ -515,6 +487,10 @@ esp_err_t pulsador_iniciar(
         goto error_handler;
     }
 
+    /*
+     * Habilitar la interrupcion cuando todos
+     * los mecanismos ya estan disponibles.
+     */
     error = gpio_intr_enable(s_gpio);
 
     if (error != ESP_OK) {
@@ -534,7 +510,7 @@ esp_err_t pulsador_iniciar(
 
     ESP_LOGI(
         TAG,
-        "P3: semaforo binario; CPU%d; prioridad=%u",
+        "P3/P4: semaforo y cola; CPU%d; prioridad=%u",
         PULSADOR_NUCLEO,
         (unsigned)PULSADOR_PRIORIDAD
     );
@@ -621,9 +597,6 @@ esp_err_t pulsador_obtener_latencia(
         return ESP_ERR_INVALID_STATE;
     }
 
-    /*
-     * Copiar todas las estadisticas conjuntamente.
-     */
     portENTER_CRITICAL(&s_mux_estado);
 
     *latencia = s_latencia;
@@ -656,7 +629,7 @@ esp_err_t pulsador_reiniciar_latencia(void)
 
 
 /* ---------------------------------------------------------
- * LECTURA Y PUESTA A CERO DE FLANCOS
+ * CONSULTA Y REINICIO DE FLANCOS P3
  * --------------------------------------------------------- */
 
 esp_err_t pulsador_leer_flancos(
@@ -674,12 +647,6 @@ esp_err_t pulsador_leer_flancos(
         return ESP_ERR_INVALID_STATE;
     }
 
-    /*
-     * Leer y poner a cero en una unica seccion critica.
-     *
-     * La ISR no puede incrementar el contador entre
-     * la lectura y la puesta a cero.
-     */
     portENTER_CRITICAL(&s_mux_flancos);
 
     *flancos = s_flancos;

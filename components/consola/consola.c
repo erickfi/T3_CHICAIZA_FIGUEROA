@@ -24,6 +24,7 @@
 #include "periodica.h"
 #include "temporizadores.h"
 #include "inversion.h"
+#include "guardiana.h"
 
 #define CONSOLA_UART       UART_NUM_0
 #define CONSOLA_RX_BUFFER  2048
@@ -42,9 +43,7 @@ static bool s_iniciada = false;
 static void enviar(const char *texto)
 {
     uart_write_bytes(
-        CONSOLA_UART,
-        texto,
-        strlen(texto)
+        CONSOLA_UART, texto, strlen(texto)
     );
 }
 
@@ -80,7 +79,6 @@ static bool leer_entero_u32(
     for (; *texto != '\0'; ++texto) {
 
         if (*texto < '0' || *texto > '9') {
-
             return false;
         }
 
@@ -88,7 +86,6 @@ static bool leer_entero_u32(
             (uint32_t)(*texto - '0');
 
         if (n > (UINT32_MAX - digito) / 10U) {
-
             return false;
         }
 
@@ -121,6 +118,7 @@ static void comando_tareas(int, char *[]);
 static void comando_p1(int, char *[]);
 static void comando_p2(int, char *[]);
 static void comando_p3(int, char *[]);
+static void comando_p4(int, char *[]);
 
 
 /* ---------------------------------------------------------
@@ -177,6 +175,11 @@ static const comando_t comandos[] = {
         "p3",
         "p3 latencia [cero] | flancos [cero]",
         comando_p3
+    },
+    {
+        "p4",
+        "p4 cuentas - Estadisticas de la cola",
+        comando_p4
     },
 };
 
@@ -241,7 +244,6 @@ static void comando_ayuda(int argc, char *argv[])
     (void)argv;
 
     if (argc != 1) {
-
         enviar("Uso: ayuda\r\n");
         return;
     }
@@ -265,7 +267,6 @@ static void comando_estado(int argc, char *argv[])
     (void)argv;
 
     if (argc != 1) {
-
         enviar("Uso: estado\r\n");
         return;
     }
@@ -504,7 +505,6 @@ static void comando_periodica(int argc, char *argv[])
     (void)argv;
 
     if (argc != 1) {
-
         enviar("Uso: periodica\r\n");
         return;
     }
@@ -515,11 +515,9 @@ static void comando_periodica(int argc, char *argv[])
 
         periodica_resumen_t r = {0};
 
-        esp_err_t err =
-            periodica_ultimo_resumen(
-                (carga_modo_t)m,
-                &r
-            );
+        esp_err_t err = periodica_ultimo_resumen(
+            (carga_modo_t)m, &r
+        );
 
         if (err == ESP_ERR_NOT_FOUND) {
 
@@ -578,8 +576,7 @@ static void comando_timers(int argc, char *argv[])
         uint32_t nuevo;
 
         if (!leer_entero_u32(argv[2], &nuevo) ||
-            nuevo < 5U ||
-            nuevo > 1000U) {
+            nuevo < 5U || nuevo > 1000U) {
 
             enviar(
                 "Uso: timers periodo N (5..1000 ms)\r\n"
@@ -643,7 +640,7 @@ static void comando_timers(int argc, char *argv[])
             fuente == TEMPORIZADOR_ESP ?
             "esp_timer" : "FreeRTOS";
 
-        uint32_t perdidos = 0;
+        uint32_t perdidos = 0U;
 
         (void)temporizadores_perdidos(
             (temporizador_origen_t)fuente,
@@ -835,8 +832,7 @@ static void comando_p1(int argc, char *argv[])
         }
 
         err = registro_configurar(
-            usar_mutex,
-            info.espera_ms
+            usar_mutex, info.espera_ms
         );
 
         if (err == ESP_OK) {
@@ -881,8 +877,7 @@ static void comando_p1(int argc, char *argv[])
         }
 
         err = registro_configurar(
-            info.usar_mutex,
-            espera
+            info.usar_mutex, espera
         );
 
         if (err == ESP_OK) {
@@ -1072,9 +1067,7 @@ static void comando_p2(int argc, char *argv[])
         r.recurso
     );
 
-    enviar(
-        "---------------------------------\r\n"
-    );
+    enviar("---------------------------------\r\n");
 }
 
 
@@ -1105,11 +1098,6 @@ static void comando_p3(int argc, char *argv[])
         enviar(uso);
         return;
     }
-
-
-    /* -----------------------------------------------------
-     * LATENCIA
-     * ----------------------------------------------------- */
 
     if (strcmp(argv[1], "latencia") == 0) {
 
@@ -1173,10 +1161,6 @@ static void comando_p3(int argc, char *argv[])
             l.avisos_ocupada
         );
 
-        /*
-         * Evitar una division por cero cuando
-         * todavia no existen muestras.
-         */
         if (l.muestras == 0U) {
 
             enviar("Sin muestras de latencia\r\n");
@@ -1209,17 +1193,10 @@ static void comando_p3(int argc, char *argv[])
             );
         }
 
-        enviar(
-            "--------------------------------\r\n"
-        );
+        enviar("--------------------------------\r\n");
 
         return;
     }
-
-
-    /* -----------------------------------------------------
-     * CONTADOR DE FLANCOS
-     * ----------------------------------------------------- */
 
     if (strcmp(argv[1], "flancos") == 0) {
 
@@ -1227,8 +1204,7 @@ static void comando_p3(int argc, char *argv[])
 
         esp_err_t err =
             pulsador_leer_flancos(
-                &flancos,
-                reiniciar
+                &flancos, reiniciar
             );
 
         if (err != ESP_OK) {
@@ -1269,6 +1245,181 @@ static void comando_p3(int argc, char *argv[])
 
 
 /* ---------------------------------------------------------
+ * T3 - P4: COLA Y TAREA GUARDIANA
+ * --------------------------------------------------------- */
+
+static void comando_p4(int argc, char *argv[])
+{
+    if (argc != 2 ||
+        strcmp(argv[1], "cuentas") != 0) {
+
+        enviar("Uso: p4 cuentas\r\n");
+
+        return;
+    }
+
+    guardiana_estado_t e = {0};
+
+    esp_err_t err =
+        guardiana_obtener_estado(&e);
+
+    if (err != ESP_OK) {
+
+        enviar_formato(
+            "P4: error %s\r\n",
+            esp_err_to_name(err)
+        );
+
+        return;
+    }
+
+    /*
+     * Calcular los envios correctos por origen.
+     * Utilizar 64 bits para las sumas.
+     */
+    const uint64_t correctos_sensor =
+        (uint64_t)e.envios_sensor -
+        e.fallidos_sensor;
+
+    const uint64_t correctos_isr =
+        (uint64_t)e.envios_isr -
+        e.fallidos_isr;
+
+    const uint64_t envios_totales =
+        (uint64_t)e.envios_sensor +
+        e.envios_isr;
+
+    const uint64_t fallidos_totales =
+        (uint64_t)e.fallidos_sensor +
+        e.fallidos_isr;
+
+    const uint64_t correctos_totales =
+        correctos_sensor + correctos_isr;
+
+    /*
+     * Diferencia contable.
+     *
+     * Puede variar temporalmente si un envio
+     * o una recepcion coincide con la consulta.
+     */
+    const int64_t pendientes_contables =
+        (int64_t)correctos_totales -
+        (int64_t)e.recibidos;
+
+    enviar(
+        "\r\n--- P4: COLA Y GUARDIANA ---\r\n"
+    );
+
+    enviar("Origen SENSOR:\r\n");
+
+    enviar_formato(
+        "  Envios intentados=%" PRIu32 "\r\n",
+        e.envios_sensor
+    );
+
+    enviar_formato(
+        "  Envios fallidos=%" PRIu32 "\r\n",
+        e.fallidos_sensor
+    );
+
+    enviar_formato(
+        "  Envios correctos=%" PRIu64 "\r\n",
+        correctos_sensor
+    );
+
+    enviar_formato(
+        "  Recibidos=%" PRIu32 "\r\n",
+        e.recibidos_sensor
+    );
+
+
+    enviar("Origen ISR PULSADOR:\r\n");
+
+    enviar_formato(
+        "  Envios intentados=%" PRIu32 "\r\n",
+        e.envios_isr
+    );
+
+    enviar_formato(
+        "  Envios fallidos=%" PRIu32 "\r\n",
+        e.fallidos_isr
+    );
+
+    enviar_formato(
+        "  Envios correctos=%" PRIu64 "\r\n",
+        correctos_isr
+    );
+
+    enviar_formato(
+        "  Recibidos=%" PRIu32 "\r\n",
+        e.recibidos_isr
+    );
+
+
+    enviar("Totales:\r\n");
+
+    enviar_formato(
+        "  Envios intentados=%" PRIu64 "\r\n",
+        envios_totales
+    );
+
+    enviar_formato(
+        "  Envios fallidos=%" PRIu64 "\r\n",
+        fallidos_totales
+    );
+
+    enviar_formato(
+        "  Envios correctos=%" PRIu64 "\r\n",
+        correctos_totales
+    );
+
+    enviar_formato(
+        "  Mensajes recibidos=%" PRIu32 "\r\n",
+        e.recibidos
+    );
+
+    enviar_formato(
+        "  Pendientes contables=%" PRId64 "\r\n",
+        pendientes_contables
+    );
+
+
+    enviar("Estado de la cola:\r\n");
+
+    enviar_formato(
+        "  Longitud=%" PRIu32 "\r\n",
+        e.longitud
+    );
+
+    enviar_formato(
+        "  Ocupacion actual=%" PRIu32 "\r\n",
+        e.ocupacion_actual
+    );
+
+    enviar_formato(
+        "  Ocupacion maxima=%" PRIu32 "\r\n",
+        e.ocupacion_maxima
+    );
+
+    if (e.longitud != 0U) {
+
+        enviar_formato(
+            "  Utilizacion maxima=%.2f %%\r\n",
+            100.0 * (double)e.ocupacion_maxima /
+            (double)e.longitud
+        );
+    }
+
+    enviar(
+        "Politica sensor: descartar sin espera\r\n"
+        "Politica ISR: descartar sin espera\r\n"
+    );
+
+    enviar("--------------------------------\r\n");
+}
+
+
+/* ---------------------------------------------------------
  * DIAGNOSTICO DE TAREAS
  * --------------------------------------------------------- */
 
@@ -1279,6 +1430,7 @@ static void comando_tareas(int argc, char *argv[])
     if (argc != 1) {
 
         enviar("Uso: tareas\r\n");
+
         return;
     }
 
@@ -1293,9 +1445,7 @@ static void comando_tareas(int argc, char *argv[])
 
     if (buffer == NULL) {
 
-        enviar(
-            "Tareas: memoria insuficiente\r\n"
-        );
+        enviar("Tareas: memoria insuficiente\r\n");
 
         return;
     }
@@ -1339,9 +1489,7 @@ static void ejecutar_linea(char *linea)
     char *contexto = NULL;
 
     char *token = strtok_r(
-        linea,
-        " \t",
-        &contexto
+        linea, " \t", &contexto
     );
 
     while (token != NULL) {
@@ -1358,9 +1506,7 @@ static void ejecutar_linea(char *linea)
         argv[argc++] = token;
 
         token = strtok_r(
-            NULL,
-            " \t",
-            &contexto
+            NULL, " \t", &contexto
         );
     }
 
@@ -1511,7 +1657,9 @@ esp_err_t consola_iniciar(void)
         .source_clk = UART_SCLK_DEFAULT
     };
 
-    err = uart_param_config(CONSOLA_UART, &cfg);
+    err = uart_param_config(
+        CONSOLA_UART, &cfg
+    );
 
     if (err != ESP_OK) {
 

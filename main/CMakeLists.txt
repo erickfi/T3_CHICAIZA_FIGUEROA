@@ -12,4 +12,5 @@ idf_component_register(
         registro
         aviso
         inversion
+        guardiana
 )

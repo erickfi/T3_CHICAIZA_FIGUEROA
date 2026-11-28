@@ -15,14 +15,14 @@
 #include "registro.h"
 #include "aviso.h"
 #include "inversion.h"
+#include "guardiana.h"
 
 static const char *TAG = "MAIN";
 
 
 /*
- * Callback heredado del Taller 2.
- * Se ejecuta desde la tarea del pulsador,
- * nunca desde la ISR.
+ * Callback ejecutado desde la tarea del pulsador.
+ * Nunca desde la ISR.
  */
 static void pulsacion_validada(void *contexto)
 {
@@ -44,24 +44,46 @@ static void pulsacion_validada(void *contexto)
 void app_main(void)
 {
     /*
-     * Silenciar los informes periodicos del Taller 2.
-     * Se conservan las advertencias y errores.
+     * Silenciar las trazas periodicas del Taller 2.
+     * Mantener las advertencias y errores.
      */
     esp_log_level_set("P4_TIMERS", ESP_LOG_WARN);
     esp_log_level_set("CARGA", ESP_LOG_WARN);
     esp_log_level_set("PERIODICA", ESP_LOG_WARN);
 
-    /* Mantener activos los avisos de temperatura. */
+    /*
+     * Mantener activos los avisos y los sucesos
+     * correspondientes al Taller 3.
+     */
     esp_log_level_set("AVISO", ESP_LOG_INFO);
+    esp_log_level_set("GUARDIANA", ESP_LOG_INFO);
 
 
-    /* T3 - P1: inicializar el recurso compartido. */
+    /* -----------------------------------------------------
+     * P1: RECURSO COMPARTIDO
+     * ----------------------------------------------------- */
+
     ESP_ERROR_CHECK(
         registro_iniciar(BME280_PERIODO_MS)
     );
 
 
-    /* LEDC heredado del Taller 2. */
+    /* -----------------------------------------------------
+     * P4: COLA Y GUARDIANA
+     *
+     * Crear antes de los dos productores:
+     * ISR del pulsador y tarea del sensor.
+     * ----------------------------------------------------- */
+
+    ESP_ERROR_CHECK(
+        guardiana_iniciar()
+    );
+
+
+    /* -----------------------------------------------------
+     * LEDC HEREDADO DEL TALLER 2
+     * ----------------------------------------------------- */
+
     const led_config_t led_cfg = {
         .gpio = PIN_LED,
         .nivel_encendido = LED_NIVEL_ENCENDIDO
@@ -72,7 +94,10 @@ void app_main(void)
     );
 
 
-    /* Pulsador y callback. */
+    /* -----------------------------------------------------
+     * P3 Y P4: PULSADOR
+     * ----------------------------------------------------- */
+
     ESP_ERROR_CHECK(
         pulsador_registrar_callback(
             pulsacion_validada, NULL
@@ -90,16 +115,19 @@ void app_main(void)
     );
 
 
-    /*
-     * Tareas de carga heredadas del Taller 2.
-     * La tarea informe utiliza ahora prioridad 4.
-     */
+    /* -----------------------------------------------------
+     * TAREAS DE CARGA DEL TALLER 2
+     * ----------------------------------------------------- */
+
     ESP_ERROR_CHECK(
         carga_iniciar()
     );
 
 
-    /* Configuracion del sensor. */
+    /* -----------------------------------------------------
+     * SENSOR BME280
+     * ----------------------------------------------------- */
+
     const bme280_config_t sensor_cfg = {
         .sda = PIN_BME280_SDA,
         .scl = PIN_BME280_SCL,
@@ -112,12 +140,17 @@ void app_main(void)
 
     if (err_sensor == ESP_OK) {
 
-        /* Tarea escritora del registro. */
+        /*
+         * P1: escritora del registro.
+         * P4: productora de mensajes del sensor.
+         */
         ESP_ERROR_CHECK(
             periodica_iniciar(BME280_PERIODO_MS)
         );
 
-        /* T3 - P1: tarea lectora de aviso. */
+        /*
+         * P1: lectora del registro y aviso por umbral.
+         */
         ESP_ERROR_CHECK(
             aviso_iniciar()
         );
@@ -132,31 +165,37 @@ void app_main(void)
     }
 
 
-    /* Temporizadores heredados del Taller 2. */
+    /* -----------------------------------------------------
+     * TEMPORIZADORES HEREDADOS DEL TALLER 2
+     * ----------------------------------------------------- */
+
     ESP_ERROR_CHECK(
         temporizadores_iniciar(10U)
     );
 
 
-    /*
-     * T3 - P2: crear los cerrojos y las tres tareas.
-     * Permanecen bloqueadas hasta recibir un aviso.
-     */
+    /* -----------------------------------------------------
+     * P2: INVERSION DE PRIORIDAD
+     * ----------------------------------------------------- */
+
     ESP_ERROR_CHECK(
         inversion_iniciar()
     );
 
 
-    /*
-     * La consola se inicia despues de los componentes
-     * que necesita utilizar.
-     */
+    /* -----------------------------------------------------
+     * CONSOLA DE CONTROL
+     *
+     * Se inicia cuando todos los componentes
+     * necesarios estan disponibles.
+     * ----------------------------------------------------- */
+
     ESP_ERROR_CHECK(
         consola_iniciar()
     );
 
     ESP_LOGI(
         TAG,
-        "Taller 3 - P1 y P2 inicializadas"
+        "Taller 3 - P1, P2, P3 y P4 inicializadas"
     );
 }

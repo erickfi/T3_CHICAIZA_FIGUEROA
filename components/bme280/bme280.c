@@ -178,25 +178,52 @@ static bool compensar(int32_t adc_t, int32_t adc_p, int32_t adc_h,
     return true;
 }
 
-static esp_err_t leer_muestra(bme280_estado_t *muestra)
+static esp_err_t leer_muestra( registro_medida_t *muestra )
 {
-    bool es_bme = (s_estado.id == ID_BME280);
+    const bool es_bme = (s_id == ID_BME280);
+
     uint8_t bytes[8] = {0};
-    esp_err_t err = leer_registros(REG_DATOS, bytes, es_bme ? 8U : 6U);
+
+    esp_err_t err = leer_registros(
+        REG_DATOS,
+        bytes,
+        es_bme ? 8U : 6U
+    );
+
     if (err != ESP_OK) {
         return err;
     }
-    int32_t adc_p = (int32_t)(((uint32_t)bytes[0] << 12) |
-                              ((uint32_t)bytes[1] << 4) | (bytes[2] >> 4));
-    int32_t adc_t = (int32_t)(((uint32_t)bytes[3] << 12) |
-                              ((uint32_t)bytes[4] << 4) | (bytes[5] >> 4));
-    int32_t adc_h = (int32_t)(((uint32_t)bytes[6] << 8) | bytes[7]);
+
+    int32_t adc_p = (int32_t)(
+        ((uint32_t)bytes[0] << 12) |
+        ((uint32_t)bytes[1] << 4) |
+        (bytes[2] >> 4)
+    );
+
+    int32_t adc_t = (int32_t)(
+        ((uint32_t)bytes[3] << 12) |
+        ((uint32_t)bytes[4] << 4) |
+        (bytes[5] >> 4)
+    );
+
+    int32_t adc_h = (int32_t)(
+        ((uint32_t)bytes[6] << 8) |
+        bytes[7]
+    );
+
     if (adc_p == 0x80000 || adc_t == 0x80000) {
-        return ESP_ERR_INVALID_RESPONSE; /* Medicion omitida o no disponible. */
+        return ESP_ERR_INVALID_RESPONSE;
     }
-    return compensar(adc_t, adc_p, adc_h, es_bme, muestra) ?
-           ESP_OK : ESP_ERR_INVALID_RESPONSE;
+
+    return compensar(
+        adc_t,
+        adc_p,
+        adc_h,
+        es_bme,
+        muestra
+    ) ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
 }
+
 
 esp_err_t bme280_iniciar(const bme280_config_t *config)
 {
@@ -273,26 +300,15 @@ esp_err_t bme280_iniciar(const bme280_config_t *config)
     err = escribir_registro(REG_CTRL_MEAS, 0x27);
     if (err != ESP_OK) goto fallo;
 
-    s_mutex = xSemaphoreCreateMutex();
-    if (s_mutex == NULL) {
-        err = ESP_ERR_NO_MEM;
-        goto fallo;
-    }
+    s_id = id;
     s_periodo_ms = config->periodo_ms;
-    memset(&s_estado, 0, sizeof(s_estado));
-    s_estado.id = id;
-    s_estado.direccion = config->direccion;
-    s_estado.tiene_humedad = (id == ID_BME280);
+
 
     ESP_LOGI(TAG, "Muestreo cada %lu ms; bus a %u Hz",
              (unsigned long)s_periodo_ms, (unsigned)I2C_HZ);
     return ESP_OK;
 
 fallo:
-    if (s_mutex != NULL) {
-        vSemaphoreDelete(s_mutex);
-        s_mutex = NULL;
-    }
     if (s_dispositivo != NULL) {
         i2c_master_bus_rm_device(s_dispositivo);
         s_dispositivo = NULL;
@@ -305,56 +321,28 @@ fallo:
 
 esp_err_t bme280_leer(void)
 {
-    if (s_mutex == NULL ||
-        s_dispositivo == NULL) {
+    if (s_dispositivo == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    bme280_estado_t lectura = {0};
+    registro_medida_t lectura = {0};
 
-    /* La lectura fisica se ejecuta en P2. */
+    /*
+     * Adquisicion fisica y compensacion fuera del mutex.
+     */
     esp_err_t err = leer_muestra(&lectura);
 
-    if (xSemaphoreTake(
-            s_mutex, portMAX_DELAY
-        ) != pdTRUE) {
-        return ESP_FAIL;
+    if (err != ESP_OK) {
+
+        /* No publicar una medida incorrecta. */
+        return err;
     }
 
-    if (err == ESP_OK) {
-
-        s_estado.temperatura_c =
-            lectura.temperatura_c;
-
-        s_estado.presion_hpa =
-            lectura.presion_hpa;
-
-        s_estado.humedad_pct =
-            lectura.humedad_pct;
-
-        s_estado.instante_us =
-            lectura.instante_us;
-
-        s_estado.muestra_valida = true;
-
-    } else {
-
-        s_estado.muestra_valida = false;
-        ++s_estado.errores_lectura;
-    }
-
-    xSemaphoreGive(s_mutex);
-
-    return err;
-}
-
-
-esp_err_t bme280_obtener_estado(bme280_estado_t *estado)
-{
-    if (estado == NULL) return ESP_ERR_INVALID_ARG;
-    if (s_mutex == NULL) return ESP_ERR_INVALID_STATE;
-    if (xSemaphoreTake(s_mutex, portMAX_DELAY) != pdTRUE) return ESP_FAIL;
-    *estado = s_estado;
-    xSemaphoreGive(s_mutex);
-    return ESP_OK;
+    /*
+     * La tarea periodica es la unica escritora.
+     *
+     * El componente registro controla la exclusion,
+     * el plazo y los contadores de P1.
+     */
+    return registro_escribir(&lectura);
 }

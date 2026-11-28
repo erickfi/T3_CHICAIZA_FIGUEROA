@@ -18,7 +18,7 @@
 
 #include "led.h"
 #include "pulsador.h"
-#include "bme280.h"
+#include "registro.h"
 #include "carga.h"
 #include "periodica.h"
 #include "temporizadores.h"
@@ -31,6 +31,7 @@
 
 static const char *TAG = "CONSOLA";
 static bool s_iniciada = false;
+static void comando_p1(int, char *[]);
 
 /* Salida por UART0. */
 static void enviar(const char *texto)
@@ -137,6 +138,12 @@ static const comando_t comandos[] = {
         "tareas                        Lista y uso de CPU (6.5)",
         comando_tareas
     },
+    {
+        "p1",
+        "p1 mutex on|off | espera N | cuentas | cero",
+        comando_p1
+    },
+
 };
 
 /* ---------------------------------------------------------
@@ -249,16 +256,28 @@ static void comando_estado(int argc, char *argv[])
         pulsador.flancos_perdidos
     );
 
-    bme280_estado_t sensor;
-    esp_err_t err = bme280_obtener_estado(&sensor);
+    registro_medida_t sensor;
 
-    if (err != ESP_OK) {
+    esp_err_t err = registro_leer(&sensor);
 
-        enviar("Sensor: no disponible\r\n");
+    if (err == ESP_ERR_TIMEOUT) {
 
-    } else if (!sensor.muestra_valida) {
+        enviar("Sensor: plazo del mutex vencido\r\n");
+
+    } else if (err == ESP_ERR_INVALID_RESPONSE) {
+
+        enviar("Sensor: lectura mezclada descartada\r\n");
+
+    } else if (err == ESP_ERR_NOT_FOUND) {
 
         enviar("Sensor: sin muestra valida\r\n");
+
+    } else if (err != ESP_OK) {
+
+        enviar_formato(
+            "Sensor: error %s\r\n",
+            esp_err_to_name(err)
+        );
 
     } else {
 
@@ -269,16 +288,25 @@ static void comando_estado(int argc, char *argv[])
         );
 
         if (sensor.tiene_humedad) {
+
             enviar_formato(
                 "Humedad=%.2f %%HR\r\n",
                 (double)sensor.humedad_pct
             );
+
         } else {
+
             enviar(
                 "Humedad: no disponible (BMP280)\r\n"
             );
         }
+
+        enviar_formato(
+            "Instante=%" PRId64 " us\r\n",
+            sensor.instante_us
+        );
     }
+
 
     uint32_t periodo;
 
@@ -608,6 +636,220 @@ static void comando_timers(int argc, char *argv[])
 }
 
 /* ---------------------------------------------------------
+ * P1 - RECURSO COMPARTIDO CON MUTEX
+ * --------------------------------------------------------- */
+
+static void comando_p1(int argc, char *argv[])
+{
+    const char *uso =
+        "Uso:\r\n"
+        "  p1 mutex on|off\r\n"
+        "  p1 espera N\r\n"
+        "  p1 cuentas\r\n"
+        "  p1 cero\r\n";
+
+    registro_info_t info;
+
+    esp_err_t err = registro_obtener_info(&info);
+
+    if (err != ESP_OK) {
+
+        enviar_formato(
+            "P1: registro no disponible: %s\r\n",
+            esp_err_to_name(err)
+        );
+
+        return;
+    }
+
+
+    /* Consulta de contadores. */
+    if (argc == 2 &&
+        strcmp(argv[1], "cuentas") == 0) {
+
+        enviar_formato(
+            "P1: mutex=%s, espera=%" PRIu32
+            " ms, plazo=%u ms\r\n",
+            info.usar_mutex ? "ON" : "OFF",
+            info.espera_ms,
+            (unsigned)REGISTRO_PLAZO_MS
+        );
+
+        enviar_formato(
+            "Espera maxima configurable=%"
+            PRIu32 " ms\r\n",
+            info.espera_max_ms
+        );
+
+        enviar_formato(
+            "Escrituras completas=%" PRIu32 "\r\n",
+            info.cuentas.escrituras
+        );
+
+        enviar_formato(
+            "Lecturas totales=%" PRIu32 "\r\n",
+            info.cuentas.lecturas
+        );
+
+        enviar_formato(
+            "Lecturas coherentes=%" PRIu32 "\r\n",
+            info.cuentas.coherentes
+        );
+
+        enviar_formato(
+            "Lecturas mezcladas=%" PRIu32 "\r\n",
+            info.cuentas.mezcladas
+        );
+
+        enviar_formato(
+            "Lecturas vacias=%" PRIu32 "\r\n",
+            info.cuentas.vacias
+        );
+
+        enviar_formato(
+            "Plazos vencidos lectura=%" PRIu32 "\r\n",
+            info.cuentas.vencidas_lectura
+        );
+
+        enviar_formato(
+            "Plazos vencidos escritura=%" PRIu32 "\r\n",
+            info.cuentas.vencidas_escritura
+        );
+
+        enviar_formato(
+            "Duracion maxima escritura=%" PRIu64
+            " us\r\n",
+            info.cuentas.escritura_max_us
+        );
+
+        return;
+    }
+
+
+    /* Reinicio de contadores. */
+    if (argc == 2 &&
+        strcmp(argv[1], "cero") == 0) {
+
+        err = registro_reiniciar_cuentas();
+
+        if (err == ESP_OK) {
+
+            enviar("P1: contadores a cero\r\n");
+
+        } else {
+
+            enviar(
+                "P1: operacion activa; repetir p1 cero\r\n"
+            );
+        }
+
+        return;
+    }
+
+
+    /* Activacion/desactivacion del mutex. */
+    if (argc == 3 &&
+        strcmp(argv[1], "mutex") == 0) {
+
+        bool usar_mutex;
+
+        if (strcmp(argv[2], "on") == 0) {
+
+            usar_mutex = true;
+
+        } else if (strcmp(argv[2], "off") == 0) {
+
+            usar_mutex = false;
+
+        } else {
+
+            enviar(uso);
+            return;
+        }
+
+        err = registro_configurar(
+            usar_mutex,
+            info.espera_ms
+        );
+
+        if (err == ESP_OK) {
+
+            enviar_formato(
+                "P1: mutex=%s\r\n",
+                usar_mutex ? "ON" : "OFF"
+            );
+
+        } else if (err == ESP_ERR_INVALID_STATE) {
+
+            enviar(
+                "P1: operacion activa; repetir comando\r\n"
+            );
+
+        } else {
+
+            enviar_formato(
+                "P1: error %s\r\n",
+                esp_err_to_name(err)
+            );
+        }
+
+        return;
+    }
+
+
+    /* Espera artificial entre campos. */
+    if (argc == 3 &&
+        strcmp(argv[1], "espera") == 0) {
+
+        uint32_t espera;
+
+        if (!leer_entero_u32(argv[2], &espera) ||
+            espera > info.espera_max_ms) {
+
+            enviar_formato(
+                "P1: espera permitida 0..%"
+                PRIu32 " ms\r\n",
+                info.espera_max_ms
+            );
+
+            return;
+        }
+
+        err = registro_configurar(
+            info.usar_mutex,
+            espera
+        );
+
+        if (err == ESP_OK) {
+
+            enviar_formato(
+                "P1: espera entre campos=%"
+                PRIu32 " ms\r\n",
+                espera
+            );
+
+        } else if (err == ESP_ERR_INVALID_STATE) {
+
+            enviar(
+                "P1: operacion activa; repetir comando\r\n"
+            );
+
+        } else {
+
+            enviar_formato(
+                "P1: error %s\r\n",
+                esp_err_to_name(err)
+            );
+        }
+
+        return;
+    }
+
+    enviar(uso);
+}
+
+
+/* ---------------------------------------------------------
  * DIAGNOSTICO DE TAREAS - APARTADO 6.5
  * --------------------------------------------------------- */
 
@@ -742,8 +984,8 @@ static void tarea_consola(void *argumento)
     uint8_t caracter;
 
     enviar(
-        "\r\nConsola del Taller 2. "
-        "Escribe 'ayuda'.\r\nT2> "
+        "\r\nConsola del Taller 3. "
+        "Escribe 'ayuda'.\r\nT3> "
     );
 
     for (;;) {
@@ -783,7 +1025,7 @@ static void tarea_consola(void *argumento)
             longitud = 0;
             desbordada = false;
 
-            enviar("T2> ");
+            enviar("T3> ");
             continue;
         }
 

@@ -31,5 +31,7 @@
     "--background-index",
     "--query-driver=**",
     "--compile-commands-dir=d:\\UCLM\\Sistemas empotrados\\T3_CHICAIZA_FIGUEROA\\build"
-  ]
+  ],
+  "idf.port": "COM5",
+  "idf.flashType": "UART"
 }

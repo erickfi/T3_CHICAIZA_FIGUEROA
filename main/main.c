@@ -14,6 +14,7 @@
 
 #include "registro.h"
 #include "aviso.h"
+#include "inversion.h"
 
 static const char *TAG = "MAIN";
 
@@ -43,9 +44,18 @@ static void pulsacion_validada(void *contexto)
 void app_main(void)
 {
     /*
-     * T3 - P1: el recurso compartido debe existir
-     * antes de crear las tareas que lo utilizan.
+     * Silenciar los informes periodicos del Taller 2.
+     * Se conservan las advertencias y errores.
      */
+    esp_log_level_set("P4_TIMERS", ESP_LOG_WARN);
+    esp_log_level_set("CARGA", ESP_LOG_WARN);
+    esp_log_level_set("PERIODICA", ESP_LOG_WARN);
+
+    /* Mantener activos los avisos de temperatura. */
+    esp_log_level_set("AVISO", ESP_LOG_INFO);
+
+
+    /* T3 - P1: inicializar el recurso compartido. */
     ESP_ERROR_CHECK(
         registro_iniciar(BME280_PERIODO_MS)
     );
@@ -80,7 +90,10 @@ void app_main(void)
     );
 
 
-    /* Tareas de carga heredadas del Taller 2. */
+    /*
+     * Tareas de carga heredadas del Taller 2.
+     * La tarea informe utiliza ahora prioridad 4.
+     */
     ESP_ERROR_CHECK(
         carga_iniciar()
     );
@@ -99,18 +112,12 @@ void app_main(void)
 
     if (err_sensor == ESP_OK) {
 
-        /*
-         * Tarea escritora del registro.
-         * Se conserva la tarea periodica del Taller 2.
-         */
+        /* Tarea escritora del registro. */
         ESP_ERROR_CHECK(
             periodica_iniciar(BME280_PERIODO_MS)
         );
 
-        /*
-         * T3 - P1: nueva tarea lectora.
-         * Detecta cruces del umbral de temperatura.
-         */
+        /* T3 - P1: tarea lectora de aviso. */
         ESP_ERROR_CHECK(
             aviso_iniciar()
         );
@@ -132,8 +139,17 @@ void app_main(void)
 
 
     /*
-     * Consola: segunda lectora del registro y
-     * control de los ensayos de P1.
+     * T3 - P2: crear los cerrojos y las tres tareas.
+     * Permanecen bloqueadas hasta recibir un aviso.
+     */
+    ESP_ERROR_CHECK(
+        inversion_iniciar()
+    );
+
+
+    /*
+     * La consola se inicia despues de los componentes
+     * que necesita utilizar.
      */
     ESP_ERROR_CHECK(
         consola_iniciar()
@@ -141,6 +157,6 @@ void app_main(void)
 
     ESP_LOGI(
         TAG,
-        "Taller 3 - P1 inicializada"
+        "Taller 3 - P1 y P2 inicializadas"
     );
 }

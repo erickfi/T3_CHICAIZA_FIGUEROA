@@ -1,4 +1,3 @@
-
 #include "carga.h"
 
 #include <stdbool.h>
@@ -14,8 +13,11 @@
 #define CARGA_ESPERA_MS  27U
 #define CARGA_PAUSA_MS   47U
 
-#define CARGA_PRIO_BASE  2U
-#define CARGA_PRIO_ALTA  3U
+#define CARGA_PRIO_BASE     2U
+#define CARGA_PRIO_ALTA     3U
+
+/* T3 - P2: fuera del rango de prioridades de la prueba. */
+#define CARGA_PRIO_INFORME  4U
 
 static const char *TAG = "CARGA";
 
@@ -30,7 +32,9 @@ static uint32_t s_contador_2 = 0;
 static TaskHandle_t s_t1 = NULL;
 static TaskHandle_t s_t2 = NULL;
 static TaskHandle_t s_informe = NULL;
+
 static bool s_iniciado = false;
+
 
 static carga_modo_t leer_modo(void)
 {
@@ -39,7 +43,8 @@ static carga_modo_t leer_modo(void)
     );
 }
 
-/* Ráfaga de cálculo de 20 ms. */
+
+/* Rafaga de calculo heredada del Taller 2. */
 static void rafaga(uint32_t *contador)
 {
     const int64_t comienzo = esp_timer_get_time();
@@ -53,7 +58,8 @@ static void rafaga(uint32_t *contador)
     }
 }
 
-/* Tarea de carga 1, núcleo 0. */
+
+/* Tarea de carga 1, nucleo 0. */
 static void tarea_carga_1(void *arg)
 {
     (void)arg;
@@ -61,6 +67,7 @@ static void tarea_carga_1(void *arg)
     UBaseType_t prioridad = CARGA_PRIO_BASE;
 
     for (;;) {
+
         carga_modo_t modo = leer_modo();
 
         const UBaseType_t nueva_prioridad =
@@ -69,6 +76,7 @@ static void tarea_carga_1(void *arg)
             CARGA_PRIO_ALTA : CARGA_PRIO_BASE;
 
         if (prioridad != nueva_prioridad) {
+
             vTaskPrioritySet(NULL, nueva_prioridad);
             prioridad = nueva_prioridad;
         }
@@ -81,8 +89,8 @@ static void tarea_carga_1(void *arg)
 
         } else if (modo == CARGA_INANICION) {
 
-            /* Sin bloqueo: provoca inanición en CPU0. */
             while (leer_modo() == CARGA_INANICION) {
+
                 __atomic_fetch_add(
                     &s_contador_1, 1U,
                     __ATOMIC_RELAXED
@@ -91,7 +99,6 @@ static void tarea_carga_1(void *arg)
 
         } else {
 
-            /* TURNOS y CORREGIDA sí bloquean. */
             rafaga(&s_contador_1);
 
             vTaskDelay(
@@ -101,12 +108,14 @@ static void tarea_carga_1(void *arg)
     }
 }
 
-/* Tarea de carga 2, núcleo 0. */
+
+/* Tarea de carga 2, nucleo 0. */
 static void tarea_carga_2(void *arg)
 {
     (void)arg;
 
     for (;;) {
+
         if (leer_modo() == CARGA_PARADA) {
 
             vTaskDelay(
@@ -124,7 +133,8 @@ static void tarea_carga_2(void *arg)
     }
 }
 
-/* Informe cada segundo en el núcleo 1. */
+
+/* Informe cada segundo en el nucleo 1. */
 static void tarea_informe(void *arg)
 {
     (void)arg;
@@ -135,6 +145,7 @@ static void tarea_informe(void *arg)
     uint32_t anterior_2 = 0;
 
     for (;;) {
+
         xTaskDelayUntil(
             &referencia,
             pdMS_TO_TICKS(1000)
@@ -143,6 +154,7 @@ static void tarea_informe(void *arg)
         carga_estado_t e;
 
         if (carga_obtener_estado(&e) == ESP_OK) {
+
             ESP_LOGI(
                 TAG,
                 "modo=%u cont1=%" PRIu32
@@ -161,6 +173,7 @@ static void tarea_informe(void *arg)
     }
 }
 
+
 esp_err_t carga_iniciar(void)
 {
     if (s_iniciado) {
@@ -168,28 +181,51 @@ esp_err_t carga_iniciar(void)
     }
 
     if (xTaskCreatePinnedToCore(
-            tarea_carga_1, "carga1", 3072,
-            NULL, CARGA_PRIO_BASE, &s_t1, 0
+            tarea_carga_1,
+            "carga1",
+            3072,
+            NULL,
+            CARGA_PRIO_BASE,
+            &s_t1,
+            0
         ) != pdPASS) {
+
         return ESP_ERR_NO_MEM;
     }
 
     if (xTaskCreatePinnedToCore(
-            tarea_carga_2, "carga2", 3072,
-            NULL, CARGA_PRIO_BASE, &s_t2, 0
+            tarea_carga_2,
+            "carga2",
+            3072,
+            NULL,
+            CARGA_PRIO_BASE,
+            &s_t2,
+            0
         ) != pdPASS) {
+
         vTaskDelete(s_t1);
         s_t1 = NULL;
+
         return ESP_ERR_NO_MEM;
     }
 
+    /*
+     * T3 - P2:
+     * la tarea informe pasa a prioridad 4 en CPU1.
+     */
     if (xTaskCreatePinnedToCore(
-            tarea_informe, "informe", 3072,
-            NULL, CARGA_PRIO_BASE, &s_informe, 1
+            tarea_informe,
+            "informe",
+            3072,
+            NULL,
+            CARGA_PRIO_INFORME,
+            &s_informe,
+            1
         ) != pdPASS) {
 
         vTaskDelete(s_t1);
         vTaskDelete(s_t2);
+
         s_t1 = NULL;
         s_t2 = NULL;
 
@@ -206,10 +242,12 @@ esp_err_t carga_iniciar(void)
     return ESP_OK;
 }
 
+
 esp_err_t carga_fijar_modo(carga_modo_t nuevo)
 {
     if ((int)nuevo < (int)CARGA_PARADA ||
         nuevo > CARGA_CORREGIDA) {
+
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -232,11 +270,15 @@ esp_err_t carga_fijar_modo(carga_modo_t nuevo)
 
     portEXIT_CRITICAL(&s_mux);
 
-    ESP_LOGI(TAG, "Modo solicitado: %u",
-             (unsigned)nuevo);
+    ESP_LOGI(
+        TAG,
+        "Modo solicitado: %u",
+        (unsigned)nuevo
+    );
 
     return ESP_OK;
 }
+
 
 esp_err_t carga_obtener_estado(
     carga_estado_t *estado

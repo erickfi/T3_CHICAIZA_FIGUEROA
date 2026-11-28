@@ -1,4 +1,3 @@
-
 #include "consola.h"
 
 #include <stdbool.h>
@@ -11,9 +10,11 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
 #include "sdkconfig.h"
+#include "esp_err.h"
 #include "esp_log.h"
 
 #include "led.h"
@@ -22,26 +23,36 @@
 #include "carga.h"
 #include "periodica.h"
 #include "temporizadores.h"
+#include "inversion.h"
 
-#define CONSOLA_UART UART_NUM_0
-#define CONSOLA_RX_BUFFER 2048
-#define CONSOLA_TX_BUFFER 2048
-#define CONSOLA_LINEA_MAX 96
-#define CONSOLA_ARG_MAX 4
+#define CONSOLA_UART       UART_NUM_0
+#define CONSOLA_RX_BUFFER  2048
+#define CONSOLA_TX_BUFFER  2048
+#define CONSOLA_LINEA_MAX  96
+#define CONSOLA_ARG_MAX    4
 
 static const char *TAG = "CONSOLA";
 static bool s_iniciada = false;
-static void comando_p1(int, char *[]);
 
-/* Salida por UART0. */
+
+/* ---------------------------------------------------------
+ * FUNCIONES AUXILIARES
+ * --------------------------------------------------------- */
+
 static void enviar(const char *texto)
 {
-    uart_write_bytes(CONSOLA_UART, texto, strlen(texto));
+    uart_write_bytes(
+        CONSOLA_UART,
+        texto,
+        strlen(texto)
+    );
 }
+
 
 static void enviar_formato(const char *formato, ...)
 {
     char mensaje[256];
+
     va_list ap;
 
     va_start(ap, formato);
@@ -51,7 +62,8 @@ static void enviar_formato(const char *formato, ...)
     enviar(mensaje);
 }
 
-/* Convierte un decimal sin admitir signos ni desbordamiento. */
+
+/* Conversion decimal sin signos ni desbordamiento. */
 static bool leer_entero_u32(
     const char *texto,
     uint32_t *valor
@@ -60,6 +72,7 @@ static bool leer_entero_u32(
     if (texto == NULL ||
         texto[0] == '\0' ||
         valor == NULL) {
+
         return false;
     }
 
@@ -82,8 +95,10 @@ static bool leer_entero_u32(
     }
 
     *valor = n;
+
     return true;
 }
+
 
 typedef void (*manejador_t)(int argc, char *argv[]);
 
@@ -93,6 +108,7 @@ typedef struct {
     manejador_t ejecutar;
 } comando_t;
 
+
 static void comando_ayuda(int, char *[]);
 static void comando_estado(int, char *[]);
 static void comando_led(int, char *[]);
@@ -100,42 +116,48 @@ static void comando_carga(int, char *[]);
 static void comando_periodica(int, char *[]);
 static void comando_timers(int, char *[]);
 static void comando_tareas(int, char *[]);
+static void comando_p1(int, char *[]);
+static void comando_p2(int, char *[]);
 
-/* Tabla unica; todas las entradas terminan en coma. */
+
+/* ---------------------------------------------------------
+ * TABLA DE COMANDOS
+ * --------------------------------------------------------- */
+
 static const comando_t comandos[] = {
     {
         "ayuda",
-        "ayuda                         Lista los comandos",
+        "ayuda - Lista los comandos",
         comando_ayuda
     },
     {
         "estado",
-        "estado                        LED, pulsador y BME280",
+        "estado - LED, pulsador y BME280",
         comando_estado
     },
     {
         "led",
-        "led off|medio|on|fade|next|duty N  LEDC, N=0..100",
+        "led off|medio|on|fade|next|duty N",
         comando_led
     },
     {
         "carga",
-        "carga stop|turnos|inanicion|corregida  P1",
+        "carga stop|turnos|inanicion|corregida",
         comando_carga
     },
     {
         "periodica",
-        "periodica                     Resumenes del sensor P2",
+        "periodica - Resumen del sensor",
         comando_periodica
     },
     {
         "timers",
-        "timers resumen|periodo N       P4, N=5..1000 ms",
+        "timers resumen|periodo N",
         comando_timers
     },
     {
         "tareas",
-        "tareas                        Lista y uso de CPU (6.5)",
+        "tareas - Lista y uso de CPU",
         comando_tareas
     },
     {
@@ -143,16 +165,22 @@ static const comando_t comandos[] = {
         "p1 mutex on|off | espera N | cuentas | cero",
         comando_p1
     },
-
+    {
+        "p2",
+        "p2 semaforo|mutex [baja_ms media_ms]",
+        comando_p2
+    },
 };
 
+
 /* ---------------------------------------------------------
- * Nombres de los modos.
+ * NOMBRES DE LOS MODOS
  * --------------------------------------------------------- */
 
 static const char *nombre_led(led_modo_t modo)
 {
     switch (modo) {
+
         case LED_MODO_APAGADO:
             return "apagado";
 
@@ -173,9 +201,11 @@ static const char *nombre_led(led_modo_t modo)
     }
 }
 
+
 static const char *nombre_carga(carga_modo_t modo)
 {
     switch (modo) {
+
         case CARGA_PARADA:
             return "parada";
 
@@ -193,6 +223,7 @@ static const char *nombre_carga(carga_modo_t modo)
     }
 }
 
+
 /* ---------------------------------------------------------
  * AYUDA
  * --------------------------------------------------------- */
@@ -202,6 +233,7 @@ static void comando_ayuda(int argc, char *argv[])
     (void)argv;
 
     if (argc != 1) {
+
         enviar("Uso: ayuda\r\n");
         return;
     }
@@ -215,6 +247,7 @@ static void comando_ayuda(int argc, char *argv[])
     }
 }
 
+
 /* ---------------------------------------------------------
  * ESTADO
  * --------------------------------------------------------- */
@@ -224,6 +257,7 @@ static void comando_estado(int argc, char *argv[])
     (void)argv;
 
     if (argc != 1) {
+
         enviar("Uso: estado\r\n");
         return;
     }
@@ -237,6 +271,7 @@ static void comando_estado(int argc, char *argv[])
         enviar(
             "Error: estado de LED o pulsador no disponible\r\n"
         );
+
         return;
     }
 
@@ -307,21 +342,21 @@ static void comando_estado(int argc, char *argv[])
         );
     }
 
-
     uint32_t periodo;
 
     if (temporizadores_obtener_periodo(&periodo)
         == ESP_OK) {
 
         enviar_formato(
-            "P4: temporizadores=%" PRIu32 " ms\r\n",
+            "P4 T2: temporizadores=%" PRIu32 " ms\r\n",
             periodo
         );
     }
 }
 
+
 /* ---------------------------------------------------------
- * LEDC - P3 y P4
+ * LEDC - TALLER 2
  * --------------------------------------------------------- */
 
 static void comando_led(int argc, char *argv[])
@@ -337,10 +372,8 @@ static void comando_led(int argc, char *argv[])
 
         uint32_t porcentaje;
 
-        if (!leer_entero_u32(
-                argv[2],
-                &porcentaje
-            ) || porcentaje > 100U) {
+        if (!leer_entero_u32(argv[2], &porcentaje) ||
+            porcentaje > 100U) {
 
             enviar(uso);
             return;
@@ -351,33 +384,43 @@ static void comando_led(int argc, char *argv[])
     } else if (argc == 2) {
 
         if (strcmp(argv[1], "next") == 0) {
+
             err = led_siguiente_modo();
 
         } else if (strcmp(argv[1], "off") == 0) {
+
             err = led_fijar_modo(LED_MODO_APAGADO);
 
         } else if (strcmp(argv[1], "medio") == 0) {
+
             err = led_fijar_modo(LED_MODO_INTERMEDIO);
 
         } else if (strcmp(argv[1], "on") == 0) {
+
             err = led_fijar_modo(LED_MODO_ENCENDIDO);
 
         } else if (strcmp(argv[1], "fade") == 0) {
+
             err = led_fijar_modo(LED_MODO_TRANSICION);
 
         } else {
+
             enviar(uso);
             return;
         }
 
     } else {
+
         enviar(uso);
         return;
     }
 
     if (err == ESP_OK) {
+
         enviar("LEDC: orden encolada\r\n");
+
     } else {
+
         enviar_formato(
             "LEDC: error %s\r\n",
             esp_err_to_name(err)
@@ -385,34 +428,42 @@ static void comando_led(int argc, char *argv[])
     }
 }
 
+
 /* ---------------------------------------------------------
- * CARGA - P1
+ * CARGA - TALLER 2
  * --------------------------------------------------------- */
 
 static void comando_carga(int argc, char *argv[])
 {
     if (argc != 2) {
+
         enviar(
             "Uso: carga stop|turnos|inanicion|corregida\r\n"
         );
+
         return;
     }
 
     carga_modo_t modo;
 
     if (strcmp(argv[1], "stop") == 0) {
+
         modo = CARGA_PARADA;
 
     } else if (strcmp(argv[1], "turnos") == 0) {
+
         modo = CARGA_TURNOS;
 
     } else if (strcmp(argv[1], "inanicion") == 0) {
+
         modo = CARGA_INANICION;
 
     } else if (strcmp(argv[1], "corregida") == 0) {
+
         modo = CARGA_CORREGIDA;
 
     } else {
+
         enviar("Modo de carga desconocido\r\n");
         return;
     }
@@ -420,11 +471,14 @@ static void comando_carga(int argc, char *argv[])
     esp_err_t err = carga_fijar_modo(modo);
 
     if (err == ESP_OK) {
+
         enviar_formato(
             "Carga: modo %s solicitado\r\n",
             nombre_carga(modo)
         );
+
     } else {
+
         enviar_formato(
             "Carga: error %s\r\n",
             esp_err_to_name(err)
@@ -432,8 +486,9 @@ static void comando_carga(int argc, char *argv[])
     }
 }
 
+
 /* ---------------------------------------------------------
- * PERIODICA - P2
+ * PERIODICA - TALLER 2
  * --------------------------------------------------------- */
 
 static void comando_periodica(int argc, char *argv[])
@@ -441,6 +496,7 @@ static void comando_periodica(int argc, char *argv[])
     (void)argv;
 
     if (argc != 1) {
+
         enviar("Uso: periodica\r\n");
         return;
     }
@@ -452,24 +508,27 @@ static void comando_periodica(int argc, char *argv[])
         periodica_resumen_t r = {0};
 
         esp_err_t err = periodica_ultimo_resumen(
-            (carga_modo_t)m,
-            &r
+            (carga_modo_t)m, &r
         );
 
         if (err == ESP_ERR_NOT_FOUND) {
+
             enviar_formato(
                 "%s: sin resumen completo\r\n",
                 nombre_carga((carga_modo_t)m)
             );
+
             continue;
         }
 
         if (err != ESP_OK) {
+
             enviar_formato(
                 "%s: error %s\r\n",
                 nombre_carga((carga_modo_t)m),
                 esp_err_to_name(err)
             );
+
             continue;
         }
 
@@ -478,7 +537,6 @@ static void comando_periodica(int argc, char *argv[])
             " intervalos=%" PRIu32
             " rebases=%" PRIu32
             " errores_sensor=%" PRIu32 "\r\n",
-
             nombre_carga((carga_modo_t)m),
             r.activaciones,
             r.intervalos,
@@ -497,13 +555,13 @@ static void comando_periodica(int argc, char *argv[])
     }
 }
 
+
 /* ---------------------------------------------------------
- * TIMERS - P4
+ * TEMPORIZADORES - TALLER 2
  * --------------------------------------------------------- */
 
 static void comando_timers(int argc, char *argv[])
 {
-    /* Cambio simultaneo del periodo solicitado. */
     if (argc == 3 &&
         strcmp(argv[1], "periodo") == 0) {
 
@@ -516,6 +574,7 @@ static void comando_timers(int argc, char *argv[])
             enviar(
                 "Uso: timers periodo N (5..1000 ms)\r\n"
             );
+
             return;
         }
 
@@ -523,14 +582,17 @@ static void comando_timers(int argc, char *argv[])
             temporizadores_fijar_periodo(nuevo);
 
         if (err == ESP_OK) {
+
             enviar_formato(
-                "P4: periodo solicitado=%" PRIu32
-                " ms para ambos\r\n",
+                "P4 T2: periodo solicitado=%"
+                PRIu32 " ms para ambos\r\n",
                 nuevo
             );
+
         } else {
+
             enviar_formato(
-                "P4: error al cambiar periodo: %s\r\n",
+                "Error al cambiar periodo: %s\r\n",
                 esp_err_to_name(err)
             );
         }
@@ -538,13 +600,13 @@ static void comando_timers(int argc, char *argv[])
         return;
     }
 
-    /* Consulta de ultimos resumenes completos. */
     if (argc != 2 ||
         strcmp(argv[1], "resumen") != 0) {
 
         enviar(
             "Uso: timers resumen | timers periodo N\r\n"
         );
+
         return;
     }
 
@@ -553,12 +615,12 @@ static void comando_timers(int argc, char *argv[])
     if (temporizadores_obtener_periodo(&periodo)
         != ESP_OK) {
 
-        enviar("P4: no iniciado\r\n");
+        enviar("Temporizadores no iniciados\r\n");
         return;
     }
 
     enviar_formato(
-        "P4: periodo actual=%" PRIu32
+        "P4 T2: periodo actual=%" PRIu32
         " ms, 50 activaciones por ventana\r\n",
         periodo
     );
@@ -569,7 +631,7 @@ static void comando_timers(int argc, char *argv[])
 
         const char *origen =
             fuente == TEMPORIZADOR_ESP ?
-                "esp_timer" : "FreeRTOS";
+            "esp_timer" : "FreeRTOS";
 
         uint32_t perdidos = 0;
 
@@ -604,6 +666,7 @@ static void comando_timers(int argc, char *argv[])
                     "  %s: sin resumen vigente\r\n",
                     nombre_carga((carga_modo_t)m)
                 );
+
                 continue;
             }
 
@@ -614,6 +677,7 @@ static void comando_timers(int argc, char *argv[])
                     nombre_carga((carga_modo_t)m),
                     esp_err_to_name(err)
                 );
+
                 continue;
             }
 
@@ -622,7 +686,6 @@ static void comando_timers(int argc, char *argv[])
                 " medio=%.3f min=%.3f max=%.3f"
                 " jitter=%.3f ms rebases=%"
                 PRIu32 "\r\n",
-
                 nombre_carga((carga_modo_t)m),
                 r.activaciones,
                 r.medio_ms,
@@ -635,8 +698,9 @@ static void comando_timers(int argc, char *argv[])
     }
 }
 
+
 /* ---------------------------------------------------------
- * P1 - RECURSO COMPARTIDO CON MUTEX
+ * T3 - P1: RECURSO COMPARTIDO
  * --------------------------------------------------------- */
 
 static void comando_p1(int argc, char *argv[])
@@ -662,8 +726,7 @@ static void comando_p1(int argc, char *argv[])
         return;
     }
 
-
-    /* Consulta de contadores. */
+    /* Consultar las estadisticas. */
     if (argc == 2 &&
         strcmp(argv[1], "cuentas") == 0) {
 
@@ -717,16 +780,14 @@ static void comando_p1(int argc, char *argv[])
         );
 
         enviar_formato(
-            "Duracion maxima escritura=%" PRIu64
-            " us\r\n",
+            "Duracion maxima escritura=%" PRIu64 " us\r\n",
             info.cuentas.escritura_max_us
         );
 
         return;
     }
 
-
-    /* Reinicio de contadores. */
+    /* Reiniciar los contadores. */
     if (argc == 2 &&
         strcmp(argv[1], "cero") == 0) {
 
@@ -746,8 +807,7 @@ static void comando_p1(int argc, char *argv[])
         return;
     }
 
-
-    /* Activacion/desactivacion del mutex. */
+    /* Activar o desactivar el mutex. */
     if (argc == 3 &&
         strcmp(argv[1], "mutex") == 0) {
 
@@ -768,8 +828,7 @@ static void comando_p1(int argc, char *argv[])
         }
 
         err = registro_configurar(
-            usar_mutex,
-            info.espera_ms
+            usar_mutex, info.espera_ms
         );
 
         if (err == ESP_OK) {
@@ -796,8 +855,7 @@ static void comando_p1(int argc, char *argv[])
         return;
     }
 
-
-    /* Espera artificial entre campos. */
+    /* Configurar la espera entre campos. */
     if (argc == 3 &&
         strcmp(argv[1], "espera") == 0) {
 
@@ -816,8 +874,7 @@ static void comando_p1(int argc, char *argv[])
         }
 
         err = registro_configurar(
-            info.usar_mutex,
-            espera
+            info.usar_mutex, espera
         );
 
         if (err == ESP_OK) {
@@ -850,7 +907,177 @@ static void comando_p1(int argc, char *argv[])
 
 
 /* ---------------------------------------------------------
- * DIAGNOSTICO DE TAREAS - APARTADO 6.5
+ * T3 - P2: INVERSION DE PRIORIDAD
+ * --------------------------------------------------------- */
+
+static void comando_p2(int argc, char *argv[])
+{
+    const char *uso =
+        "Uso:\r\n"
+        "  p2 semaforo\r\n"
+        "  p2 mutex\r\n"
+        "  p2 semaforo baja_ms media_ms\r\n"
+        "  p2 mutex baja_ms media_ms\r\n"
+        "Duraciones permitidas: 1..200 ms\r\n";
+
+    if (argc != 2 && argc != 4) {
+
+        enviar(uso);
+        return;
+    }
+
+    inversion_config_t config = {
+        .baja_ms = INVERSION_BAJA_MS,
+        .media_ms = INVERSION_MEDIA_MS
+    };
+
+    if (strcmp(argv[1], "semaforo") == 0) {
+
+        config.cerrojo = INVERSION_SEMAFORO;
+
+    } else if (strcmp(argv[1], "mutex") == 0) {
+
+        config.cerrojo = INVERSION_MUTEX;
+
+    } else {
+
+        enviar(uso);
+        return;
+    }
+
+    /* Si se indican duraciones, validar ambas. */
+    if (argc == 4) {
+
+        if (!leer_entero_u32(
+                argv[2], &config.baja_ms
+            ) ||
+            !leer_entero_u32(
+                argv[3], &config.media_ms
+            ) ||
+            config.baja_ms == 0U ||
+            config.baja_ms > INVERSION_MAX_MS ||
+            config.media_ms == 0U ||
+            config.media_ms > INVERSION_MAX_MS) {
+
+            enviar(uso);
+            return;
+        }
+    }
+
+    inversion_resultado_t r = {0};
+
+    /*
+     * La consola espera hasta que finalicen
+     * las tres tareas de la prueba.
+     */
+    esp_err_t err =
+        inversion_ejecutar(&config, &r);
+
+    if (err != ESP_OK) {
+
+        enviar_formato(
+            "P2: error en la prueba: %s\r\n",
+            esp_err_to_name(err)
+        );
+
+        return;
+    }
+
+    /* Mostrar resultados una vez terminada la prueba. */
+    enviar(
+        "\r\n--- P2: INVERSION DE PRIORIDAD ---\r\n"
+    );
+
+    enviar_formato(
+        "Cerrojo: %s\r\n",
+        r.config.cerrojo == INVERSION_MUTEX ?
+        "MUTEX" : "SEMAFORO BINARIO"
+    );
+
+    enviar("Nucleo: CPU1\r\n");
+
+    enviar_formato(
+        "Trabajo baja=%" PRIu32
+        " ms, calculo media=%" PRIu32 " ms\r\n",
+        r.config.baja_ms,
+        r.config.media_ms
+    );
+
+    enviar_formato(
+        "Plazo del cerrojo=%" PRIu32 " ms\r\n",
+        r.plazo_ms
+    );
+
+    enviar_formato(
+        "Calibracion (100000 vueltas)=%"
+        PRIu32 " us\r\n",
+        r.calibracion_us
+    );
+
+    enviar_formato(
+        "Vueltas baja=%" PRIu32
+        ", vueltas media=%" PRIu32 "\r\n",
+        r.vueltas_baja,
+        r.vueltas_media
+    );
+
+    enviar_formato(
+        "Prioridad baja durante espera alta=%"
+        PRIu32 "\r\n",
+        r.prioridad_durante
+    );
+
+    enviar_formato(
+        "Prioridad baja despues de devolver=%"
+        PRIu32 "\r\n",
+        r.prioridad_despues
+    );
+
+    enviar_formato(
+        "Espera alta=%.3f ms\r\n",
+        (double)r.espera_alta_us / 1000.0
+    );
+
+    enviar_formato(
+        "Retencion baja=%.3f ms\r\n",
+        (double)r.retencion_baja_us / 1000.0
+    );
+
+    enviar_formato(
+        "Media inicio=%.3f ms\r\n",
+        (double)r.media_inicio_us / 1000.0
+    );
+
+    enviar_formato(
+        "Media fin=%.3f ms\r\n",
+        (double)r.media_fin_us / 1000.0
+    );
+
+    enviar_formato(
+        "Duracion media=%.3f ms\r\n",
+        (double)(
+            r.media_fin_us - r.media_inicio_us
+        ) / 1000.0
+    );
+
+    enviar_formato(
+        "Plazo vencido alta: %s\r\n",
+        r.alta_tomo ? "NO" : "SI"
+    );
+
+    enviar_formato(
+        "Valor final recurso=%" PRIu32 "\r\n",
+        r.recurso
+    );
+
+    enviar(
+        "---------------------------------\r\n"
+    );
+}
+
+
+/* ---------------------------------------------------------
+ * DIAGNOSTICO DE TAREAS
  * --------------------------------------------------------- */
 
 static void comando_tareas(int argc, char *argv[])
@@ -858,6 +1085,7 @@ static void comando_tareas(int argc, char *argv[])
     (void)argv;
 
     if (argc != 1) {
+
         enviar("Uso: tareas\r\n");
         return;
     }
@@ -866,19 +1094,17 @@ static void comando_tareas(int argc, char *argv[])
     CONFIG_FREERTOS_USE_STATS_FORMATTING_FUNCTIONS && \
     CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
 
-    /*
-     * Reservar margen superior al minimo recomendado
-     * de unos 40 bytes por tarea.
-     */
     const size_t bytes =
         ((size_t)uxTaskGetNumberOfTasks() + 16U) * 96U;
 
     char *buffer = malloc(bytes);
 
     if (buffer == NULL) {
+
         enviar(
-            "Tareas: memoria insuficiente para diagnostico\r\n"
+            "Tareas: memoria insuficiente\r\n"
         );
+
         return;
     }
 
@@ -908,6 +1134,7 @@ static void comando_tareas(int argc, char *argv[])
 #endif
 }
 
+
 /* ---------------------------------------------------------
  * ANALIZADOR DE LINEAS
  * --------------------------------------------------------- */
@@ -920,26 +1147,24 @@ static void ejecutar_linea(char *linea)
     char *contexto = NULL;
 
     char *token = strtok_r(
-        linea,
-        " \t",
-        &contexto
+        linea, " \t", &contexto
     );
 
     while (token != NULL) {
 
         if (argc >= CONSOLA_ARG_MAX) {
+
             enviar(
                 "Error: demasiados argumentos\r\n"
             );
+
             return;
         }
 
         argv[argc++] = token;
 
         token = strtok_r(
-            NULL,
-            " \t",
-            &contexto
+            NULL, " \t", &contexto
         );
     }
 
@@ -966,6 +1191,7 @@ static void ejecutar_linea(char *linea)
         argv[0]
     );
 }
+
 
 /* ---------------------------------------------------------
  * TAREA DE CONSOLA UART0
@@ -996,17 +1222,20 @@ static void tarea_consola(void *argumento)
                 1,
                 portMAX_DELAY
             ) != 1) {
+
             continue;
         }
 
         if (caracter == '\r' || caracter == '\n') {
 
             if (caracter == '\n' && anterior_cr) {
+
                 anterior_cr = false;
                 continue;
             }
 
             anterior_cr = (caracter == '\r');
+
             enviar("\r\n");
 
             if (desbordada) {
@@ -1036,12 +1265,16 @@ static void tarea_consola(void *argumento)
         }
 
         if (longitud >= CONSOLA_LINEA_MAX) {
+
             desbordada = true;
+
         } else {
+
             linea[longitud++] = (char)caracter;
         }
     }
 }
+
 
 /* ---------------------------------------------------------
  * INICIALIZACION UART0
@@ -1078,6 +1311,7 @@ esp_err_t consola_iniciar(void)
     err = uart_param_config(CONSOLA_UART, &cfg);
 
     if (err != ESP_OK) {
+
         goto error_driver;
     }
 
@@ -1090,6 +1324,7 @@ esp_err_t consola_iniciar(void)
     );
 
     if (err != ESP_OK) {
+
         goto error_driver;
     }
 
@@ -1105,6 +1340,7 @@ esp_err_t consola_iniciar(void)
         ) != pdPASS) {
 
         err = ESP_ERR_NO_MEM;
+
         goto error_driver;
     }
 
@@ -1119,7 +1355,10 @@ esp_err_t consola_iniciar(void)
 
     return ESP_OK;
 
+
 error_driver:
+
     uart_driver_delete(CONSOLA_UART);
+
     return err;
 }

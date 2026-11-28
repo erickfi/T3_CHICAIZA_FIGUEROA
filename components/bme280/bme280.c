@@ -1,4 +1,5 @@
 #include "bme280.h"
+#include "registro.h"
 
 #include <stdbool.h>
 #include <stdint.h>

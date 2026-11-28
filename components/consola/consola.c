@@ -63,7 +63,6 @@ static void enviar_formato(const char *formato, ...)
 }
 
 
-/* Conversion decimal sin signos ni desbordamiento. */
 static bool leer_entero_u32(
     const char *texto,
     uint32_t *valor
@@ -81,6 +80,7 @@ static bool leer_entero_u32(
     for (; *texto != '\0'; ++texto) {
 
         if (*texto < '0' || *texto > '9') {
+
             return false;
         }
 
@@ -88,6 +88,7 @@ static bool leer_entero_u32(
             (uint32_t)(*texto - '0');
 
         if (n > (UINT32_MAX - digito) / 10U) {
+
             return false;
         }
 
@@ -116,8 +117,10 @@ static void comando_carga(int, char *[]);
 static void comando_periodica(int, char *[]);
 static void comando_timers(int, char *[]);
 static void comando_tareas(int, char *[]);
+
 static void comando_p1(int, char *[]);
 static void comando_p2(int, char *[]);
+static void comando_p3(int, char *[]);
 
 
 /* ---------------------------------------------------------
@@ -169,6 +172,11 @@ static const comando_t comandos[] = {
         "p2",
         "p2 semaforo|mutex [baja_ms media_ms]",
         comando_p2
+    },
+    {
+        "p3",
+        "p3 latencia [cero] | flancos [cero]",
+        comando_p3
     },
 };
 
@@ -249,7 +257,7 @@ static void comando_ayuda(int argc, char *argv[])
 
 
 /* ---------------------------------------------------------
- * ESTADO
+ * ESTADO GENERAL
  * --------------------------------------------------------- */
 
 static void comando_estado(int argc, char *argv[])
@@ -286,7 +294,7 @@ static void comando_estado(int argc, char *argv[])
 
     enviar_formato(
         "Pulsaciones=%" PRIu32
-        "; flancos perdidos=%" PRIu32 "\r\n",
+        "; flancos sin aviso adicional=%" PRIu32 "\r\n",
         pulsador.pulsaciones,
         pulsador.flancos_perdidos
     );
@@ -507,9 +515,11 @@ static void comando_periodica(int argc, char *argv[])
 
         periodica_resumen_t r = {0};
 
-        esp_err_t err = periodica_ultimo_resumen(
-            (carga_modo_t)m, &r
-        );
+        esp_err_t err =
+            periodica_ultimo_resumen(
+                (carga_modo_t)m,
+                &r
+            );
 
         if (err == ESP_ERR_NOT_FOUND) {
 
@@ -726,7 +736,6 @@ static void comando_p1(int argc, char *argv[])
         return;
     }
 
-    /* Consultar las estadisticas. */
     if (argc == 2 &&
         strcmp(argv[1], "cuentas") == 0) {
 
@@ -787,7 +796,6 @@ static void comando_p1(int argc, char *argv[])
         return;
     }
 
-    /* Reiniciar los contadores. */
     if (argc == 2 &&
         strcmp(argv[1], "cero") == 0) {
 
@@ -807,7 +815,6 @@ static void comando_p1(int argc, char *argv[])
         return;
     }
 
-    /* Activar o desactivar el mutex. */
     if (argc == 3 &&
         strcmp(argv[1], "mutex") == 0) {
 
@@ -828,7 +835,8 @@ static void comando_p1(int argc, char *argv[])
         }
 
         err = registro_configurar(
-            usar_mutex, info.espera_ms
+            usar_mutex,
+            info.espera_ms
         );
 
         if (err == ESP_OK) {
@@ -855,7 +863,6 @@ static void comando_p1(int argc, char *argv[])
         return;
     }
 
-    /* Configurar la espera entre campos. */
     if (argc == 3 &&
         strcmp(argv[1], "espera") == 0) {
 
@@ -874,7 +881,8 @@ static void comando_p1(int argc, char *argv[])
         }
 
         err = registro_configurar(
-            info.usar_mutex, espera
+            info.usar_mutex,
+            espera
         );
 
         if (err == ESP_OK) {
@@ -945,7 +953,6 @@ static void comando_p2(int argc, char *argv[])
         return;
     }
 
-    /* Si se indican duraciones, validar ambas. */
     if (argc == 4) {
 
         if (!leer_entero_u32(
@@ -966,10 +973,6 @@ static void comando_p2(int argc, char *argv[])
 
     inversion_resultado_t r = {0};
 
-    /*
-     * La consola espera hasta que finalicen
-     * las tres tareas de la prueba.
-     */
     esp_err_t err =
         inversion_ejecutar(&config, &r);
 
@@ -983,7 +986,6 @@ static void comando_p2(int argc, char *argv[])
         return;
     }
 
-    /* Mostrar resultados una vez terminada la prueba. */
     enviar(
         "\r\n--- P2: INVERSION DE PRIORIDAD ---\r\n"
     );
@@ -1077,6 +1079,196 @@ static void comando_p2(int argc, char *argv[])
 
 
 /* ---------------------------------------------------------
+ * T3 - P3: LATENCIA DE INTERRUPCION
+ * --------------------------------------------------------- */
+
+static void comando_p3(int argc, char *argv[])
+{
+    const char *uso =
+        "Uso:\r\n"
+        "  p3 latencia\r\n"
+        "  p3 latencia cero\r\n"
+        "  p3 flancos\r\n"
+        "  p3 flancos cero\r\n";
+
+    if (argc != 2 && argc != 3) {
+
+        enviar(uso);
+        return;
+    }
+
+    const bool reiniciar = (argc == 3);
+
+    if (reiniciar &&
+        strcmp(argv[2], "cero") != 0) {
+
+        enviar(uso);
+        return;
+    }
+
+
+    /* -----------------------------------------------------
+     * LATENCIA
+     * ----------------------------------------------------- */
+
+    if (strcmp(argv[1], "latencia") == 0) {
+
+        if (reiniciar) {
+
+            esp_err_t err =
+                pulsador_reiniciar_latencia();
+
+            if (err == ESP_OK) {
+
+                enviar(
+                    "P3: estadisticas de latencia a cero\r\n"
+                );
+
+            } else {
+
+                enviar_formato(
+                    "P3: error %s\r\n",
+                    esp_err_to_name(err)
+                );
+            }
+
+            return;
+        }
+
+        pulsador_latencia_t l = {0};
+
+        esp_err_t err =
+            pulsador_obtener_latencia(&l);
+
+        if (err != ESP_OK) {
+
+            enviar_formato(
+                "P3: error %s\r\n",
+                esp_err_to_name(err)
+            );
+
+            return;
+        }
+
+        enviar(
+            "\r\n--- P3: LATENCIA ISR -> TAREA ---\r\n"
+        );
+
+        const uint32_t tick_us =
+            1000000U / (uint32_t)configTICK_RATE_HZ;
+
+        enviar_formato(
+            "Periodo tick=%" PRIu32 " us\r\n",
+            tick_us
+        );
+
+        enviar_formato(
+            "Muestras validas=%" PRIu32 "\r\n",
+            l.muestras
+        );
+
+        enviar_formato(
+            "Avisos pendientes descartados de latencia=%"
+            PRIu32 "\r\n",
+            l.avisos_ocupada
+        );
+
+        /*
+         * Evitar una division por cero cuando
+         * todavia no existen muestras.
+         */
+        if (l.muestras == 0U) {
+
+            enviar("Sin muestras de latencia\r\n");
+
+        } else {
+
+            const double media_us =
+                (double)l.suma_us /
+                (double)l.muestras;
+
+            enviar_formato(
+                "Latencia minima=%" PRIu32 " us\r\n",
+                l.minima_us
+            );
+
+            enviar_formato(
+                "Latencia media=%.3f us\r\n",
+                media_us
+            );
+
+            enviar_formato(
+                "Latencia maxima=%" PRIu32 " us\r\n",
+                l.maxima_us
+            );
+
+            enviar_formato(
+                "Maxima respecto al tick=%.3f %%\r\n",
+                100.0 * (double)l.maxima_us /
+                (double)tick_us
+            );
+        }
+
+        enviar(
+            "--------------------------------\r\n"
+        );
+
+        return;
+    }
+
+
+    /* -----------------------------------------------------
+     * CONTADOR DE FLANCOS
+     * ----------------------------------------------------- */
+
+    if (strcmp(argv[1], "flancos") == 0) {
+
+        uint32_t flancos = 0U;
+
+        esp_err_t err =
+            pulsador_leer_flancos(
+                &flancos,
+                reiniciar
+            );
+
+        if (err != ESP_OK) {
+
+            enviar_formato(
+                "P3: error %s\r\n",
+                esp_err_to_name(err)
+            );
+
+            return;
+        }
+
+        if (reiniciar) {
+
+            enviar_formato(
+                "P3: flancos antes del reinicio=%"
+                PRIu32 "\r\n",
+                flancos
+            );
+
+            enviar(
+                "P3: contador de flancos puesto a cero\r\n"
+            );
+
+        } else {
+
+            enviar_formato(
+                "P3: flancos detectados=%" PRIu32 "\r\n",
+                flancos
+            );
+        }
+
+        return;
+    }
+
+    enviar(uso);
+}
+
+
+/* ---------------------------------------------------------
  * DIAGNOSTICO DE TAREAS
  * --------------------------------------------------------- */
 
@@ -1147,7 +1339,9 @@ static void ejecutar_linea(char *linea)
     char *contexto = NULL;
 
     char *token = strtok_r(
-        linea, " \t", &contexto
+        linea,
+        " \t",
+        &contexto
     );
 
     while (token != NULL) {
@@ -1164,11 +1358,14 @@ static void ejecutar_linea(char *linea)
         argv[argc++] = token;
 
         token = strtok_r(
-            NULL, " \t", &contexto
+            NULL,
+            " \t",
+            &contexto
         );
     }
 
     if (argc == 0) {
+
         return;
     }
 
@@ -1182,6 +1379,7 @@ static void ejecutar_linea(char *linea)
             ) == 0) {
 
             comandos[i].ejecutar(argc, argv);
+
             return;
         }
     }
@@ -1248,6 +1446,7 @@ static void tarea_consola(void *argumento)
             } else {
 
                 linea[longitud] = '\0';
+
                 ejecutar_linea(linea);
             }
 
@@ -1255,12 +1454,14 @@ static void tarea_consola(void *argumento)
             desbordada = false;
 
             enviar("T3> ");
+
             continue;
         }
 
         anterior_cr = false;
 
         if (desbordada) {
+
             continue;
         }
 
@@ -1283,6 +1484,7 @@ static void tarea_consola(void *argumento)
 esp_err_t consola_iniciar(void)
 {
     if (s_iniciada) {
+
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -1296,6 +1498,7 @@ esp_err_t consola_iniciar(void)
     );
 
     if (err != ESP_OK) {
+
         return err;
     }
 

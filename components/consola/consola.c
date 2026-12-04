@@ -47,7 +47,6 @@ static void enviar(const char *texto)
     );
 }
 
-
 static void enviar_formato(const char *formato, ...)
 {
     char mensaje[256];
@@ -60,7 +59,6 @@ static void enviar_formato(const char *formato, ...)
 
     enviar(mensaje);
 }
-
 
 static bool leer_entero_u32(
     const char *texto,
@@ -211,7 +209,6 @@ static const char *nombre_led(led_modo_t modo)
             return "desconocido";
     }
 }
-
 
 static const char *nombre_carga(carga_modo_t modo)
 {
@@ -1254,7 +1251,6 @@ static void comando_p4(int argc, char *argv[])
         strcmp(argv[1], "cuentas") != 0) {
 
         enviar("Uso: p4 cuentas\r\n");
-
         return;
     }
 
@@ -1273,10 +1269,6 @@ static void comando_p4(int argc, char *argv[])
         return;
     }
 
-    /*
-     * Calcular los envios correctos por origen.
-     * Utilizar 64 bits para las sumas.
-     */
     const uint64_t correctos_sensor =
         (uint64_t)e.envios_sensor -
         e.fallidos_sensor;
@@ -1296,12 +1288,6 @@ static void comando_p4(int argc, char *argv[])
     const uint64_t correctos_totales =
         correctos_sensor + correctos_isr;
 
-    /*
-     * Diferencia contable.
-     *
-     * Puede variar temporalmente si un envio
-     * o una recepcion coincide con la consulta.
-     */
     const int64_t pendientes_contables =
         (int64_t)correctos_totales -
         (int64_t)e.recibidos;
@@ -1332,7 +1318,6 @@ static void comando_p4(int argc, char *argv[])
         e.recibidos_sensor
     );
 
-
     enviar("Origen ISR PULSADOR:\r\n");
 
     enviar_formato(
@@ -1354,7 +1339,6 @@ static void comando_p4(int argc, char *argv[])
         "  Recibidos=%" PRIu32 "\r\n",
         e.recibidos_isr
     );
-
 
     enviar("Totales:\r\n");
 
@@ -1382,7 +1366,6 @@ static void comando_p4(int argc, char *argv[])
         "  Pendientes contables=%" PRId64 "\r\n",
         pendientes_contables
     );
-
 
     enviar("Estado de la cola:\r\n");
 
@@ -1430,7 +1413,6 @@ static void comando_tareas(int argc, char *argv[])
     if (argc != 1) {
 
         enviar("Uso: tareas\r\n");
-
         return;
     }
 
@@ -1446,7 +1428,6 @@ static void comando_tareas(int argc, char *argv[])
     if (buffer == NULL) {
 
         enviar("Tareas: memoria insuficiente\r\n");
-
         return;
     }
 
@@ -1511,7 +1492,6 @@ static void ejecutar_linea(char *linea)
     }
 
     if (argc == 0) {
-
         return;
     }
 
@@ -1539,6 +1519,9 @@ static void ejecutar_linea(char *linea)
 
 /* ---------------------------------------------------------
  * TAREA DE CONSOLA UART0
+ *
+ * MODIFICACION:
+ * Mostrar el comando completo antes de ejecutarlo.
  * --------------------------------------------------------- */
 
 static void tarea_consola(void *argumento)
@@ -1555,7 +1538,7 @@ static void tarea_consola(void *argumento)
 
     enviar(
         "\r\nConsola del Taller 3. "
-        "Escribe 'ayuda'.\r\nT3> "
+        "Escribe 'ayuda'.\r\n"
     );
 
     for (;;) {
@@ -1570,8 +1553,13 @@ static void tarea_consola(void *argumento)
             continue;
         }
 
+        /* Detectar el final de una linea. */
         if (caracter == '\r' || caracter == '\n') {
 
+            /*
+             * Evitar ejecutar dos veces un comando
+             * cuando el monitor envia CR + LF.
+             */
             if (caracter == '\n' && anterior_cr) {
 
                 anterior_cr = false;
@@ -1580,26 +1568,38 @@ static void tarea_consola(void *argumento)
 
             anterior_cr = (caracter == '\r');
 
-            enviar("\r\n");
-
             if (desbordada) {
 
                 enviar(
-                    "Error: linea demasiado larga; "
+                    "\r\nError: linea demasiado larga; "
                     "descartada completa\r\n"
                 );
 
-            } else {
+            } else if (longitud > 0U) {
 
                 linea[longitud] = '\0';
 
+                /*
+                 * NUEVO:
+                 * Mostrar el comando completo,
+                 * incluidos todos sus argumentos.
+                 *
+                 * Debe hacerse antes de ejecutar_linea(),
+                 * porque strtok_r() modifica el contenido.
+                 */
+                enviar_formato(
+                    "\r\nT3> %s\r\n",
+                    linea
+                );
+
                 ejecutar_linea(linea);
+
+                /* Separar visualmente los resultados. */
+                enviar("\r\n");
             }
 
             longitud = 0;
             desbordada = false;
-
-            enviar("T3> ");
 
             continue;
         }

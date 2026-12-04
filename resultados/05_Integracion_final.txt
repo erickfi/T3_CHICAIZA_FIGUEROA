@@ -1,0 +1,213 @@
+[0;32mI (968311) GUARDIANA: ERROR_LECTURA n=968 t=968075005 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (969311) GUARDIANA: ERROR_LECTURA n=969 t=969074999 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (970311) GUARDIANA: ERROR_LECTURA n=970 t=970075009 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (971311) GUARDIANA: ERROR_LECTURA n=971 t=971075033 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (972311) GUARDIANA: ERROR_LECTURA n=972 t=972075030 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (973311) GUARDIANA: ERROR_LECTURA n=973 t=973075037 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> carga stop
+Carga: modo parada solicitado
+
+[0;32mI (974311) GUARDIANA: ERROR_LECTURA n=974 t=974075058 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (975311) GUARDIANA: ERROR_LECTURA n=975 t=975075035 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (976311) GUARDIANA: ERROR_LECTURA n=976 t=976075037 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (977311) GUARDIANA: ERROR_LECTURA n=977 t=977075028 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> p1 mutex on
+P1: mutex=ON
+
+[0;32mI (978311) GUARDIANA: ERROR_LECTURA n=978 t=978075067 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (979311) GUARDIANA: ERROR_LECTURA n=979 t=979075029 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (980311) GUARDIANA: ERROR_LECTURA n=980 t=980075036 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (981311) GUARDIANA: ERROR_LECTURA n=981 t=981075032 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> p1 espera 0
+P1: espera entre campos=0 ms
+
+[0;32mI (982311) GUARDIANA: ERROR_LECTURA n=982 t=982075068 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (983311) GUARDIANA: ERROR_LECTURA n=983 t=983075027 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> ayuda
+ayuda - Lista los comandos
+estado - LED, pulsador y BME280
+led off|medio|on|fade|next|duty N
+carga stop|turnos|inanicion|corregida
+periodica - Resumen del sensor
+timers resumen|periodo N
+tareas - Lista y uso de CPU
+p1 mutex on|off | espera N | cuentas | cero
+p2 semaforo|mutex [baja_ms media_ms]
+p3 latencia [cero] | flancos [cero]
+p4 cuentas - Estadisticas de la cola
+
+[0;32mI (984311) GUARDIANA: ERROR_LECTURA n=984 t=984075036 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (985311) GUARDIANA: ERROR_LECTURA n=985 t=985075032 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> estado
+LEDC: modo=apagado objetivo=0 pasos PWM=5000 Hz, 13 bits
+Pulsaciones=0; flancos sin aviso adicional=0
+Temperatura=26.23 C, presion=958.13 hPa
+Humedad=93.44 %HR
+Instante=389075196 us
+P4 T2: temporizadores=10 ms
+
+[0;32mI (986311) GUARDIANA: ERROR_LECTURA n=986 t=986075078 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (987311) GUARDIANA: ERROR_LECTURA n=987 t=987075035 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (988311) GUARDIANA: ERROR_LECTURA n=988 t=988075036 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> periodica
+parada: n=50 intervalos=49 rebases=0 errores_sensor=50
+  medio=1000.000 min=999.999 max=1000.001 jitter=0.002 ms
+turnos: sin resumen completo
+inanicion: sin resumen completo
+corregida: sin resumen completo
+
+[0;32mI (989311) GUARDIANA: ERROR_LECTURA n=989 t=989075071 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (990311) GUARDIANA: ERROR_LECTURA n=990 t=990075002 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (991311) GUARDIANA: ERROR_LECTURA n=991 t=991075027 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (992311) GUARDIANA: ERROR_LECTURA n=992 t=992075023 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (993311) GUARDIANA: ERROR_LECTURA n=993 t=993075031 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> timers resumen
+P4 T2: periodo actual=10 ms, 50 activaciones por ventana
+esp_timer: envios perdidos acumulados=0
+  parada: n=50 medio=10.000 min=9.998 max=10.002 jitter=0.004 ms rebases=0
+  turnos: sin resumen vigente
+  inanicion: n=50 medio=10.000 min=9.971 max=10.027 jitter=0.056 ms rebases=0
+  corregida: sin resumen vigente
+FreeRTOS: envios perdidos acumulados=0
+  parada: n=50 medio=10.000 min=9.976 max=10.019 jitter=0.043 ms rebases=0
+  turnos: sin resumen vigente
+  inanicion: sin resumen vigente
+  corregida: sin resumen vigente
+
+[0;32mI (994311) GUARDIANA: ERROR_LECTURA n=994 t=994075065 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (995311) GUARDIANA: ERROR_LECTURA n=995 t=995075019 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (996311) GUARDIANA: ERROR_LECTURA n=996 t=996075029 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (997311) GUARDIANA: ERROR_LECTURA n=997 t=997075011 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> p1 cuentas
+P1: mutex=ON, espera=0 ms, plazo=10 ms
+Espera maxima configurable=100 ms
+Escrituras completas=114
+Lecturas totales=7454
+Lecturas coherentes=7412
+Lecturas mezcladas=0
+Lecturas vacias=0
+Plazos vencidos lectura=42
+Plazos vencidos escritura=0
+Duracion maxima escritura=59453 us
+
+[0;32mI (998311) GUARDIANA: ERROR_LECTURA n=998 t=998075048 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (999311) GUARDIANA: ERROR_LECTURA n=999 t=999075021 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1000311) GUARDIANA: ERROR_LECTURA n=1000 t=1000075033 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> p3 latencia
+
+--- P3: LATENCIA ISR -> TAREA ---
+Periodo tick=1000 us
+Muestras validas=1
+Avisos pendientes descartados de latencia=0
+Latencia minima=64 us
+Latencia media=64.000 us
+Latencia maxima=64 us
+Maxima respecto al tick=6.400 %
+--------------------------------
+
+[0;32mI (1001311) GUARDIANA: ERROR_LECTURA n=1001 t=1001075084 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1002311) GUARDIANA: ERROR_LECTURA n=1002 t=1002075032 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1003311) GUARDIANA: ERROR_LECTURA n=1003 t=1003075038 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> p3 flancos
+P3: flancos detectados=0
+
+[0;32mI (1004311) GUARDIANA: ERROR_LECTURA n=1004 t=1004075041 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1005311) GUARDIANA: ERROR_LECTURA n=1005 t=1005075025 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1006311) GUARDIANA: ERROR_LECTURA n=1006 t=1006075036 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> p4 cuentas
+
+--- P4: COLA Y GUARDIANA ---
+Origen SENSOR:
+  Envios intentados=1006
+  Envios fallidos=0
+  Envios correctos=1006
+  Recibidos=1006
+Origen ISR PULSADOR:
+  Envios intentados=1
+  Envios fallidos=0
+  Envios correctos=1
+  Recibidos=1
+Totales:
+  Envios intentados=1007
+  Envios fallidos=0
+  Envios correctos=1007
+  Mensajes recibidos=1007
+  Pendientes contables=0
+Estado de la cola:
+  Longitud=32
+  Ocupacion actual=0
+  Ocupacion maxima=1
+  Utilizacion maxima=3.12 %
+Politica sensor: descartar sin espera
+Politica ISR: descartar sin espera
+--------------------------------
+
+[0;32mI (1007311) GUARDIANA: ERROR_LECTURA n=1007 t=1007075079 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1008311) GUARDIANA: ERROR_LECTURA n=1008 t=1008074996 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1009311) GUARDIANA: ERROR_LECTURA n=1009 t=1009075004 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1010311) GUARDIANA: ERROR_LECTURA n=1010 t=1010075025 us error=ESP_ERR_INVALID_RESPONSE[0m
+
+T3> tareas
+Nombre          Estado Prio Pila Num Core
+tarea_consola  	X	4	2360	20	0
+IDLE1          	R	0	760	6	1
+IDLE0          	R	0	752	5	0
+Tmr Svc        	B	1	1088	7	0
+carga1         	B	2	2396	11	0
+aviso          	B	4	2636	15	1
+informe        	B	4	2320	13	1
+periodica      	B	3	2820	14	0
+carga2         	B	2	2372	12	0
+ipc1           	S	24	604	2	1
+p2_alta        	S	3	2356	19	1
+p2_media       	S	2	2396	18	1
+p2_baja        	S	1	2356	17	1
+tarea_pulsador 	B	10	2336	10	0
+guardiana      	B	4	2616	8	1
+esp_timer      	S	22	3220	3	0
+p4_medida      	B	4	3020	16	1
+tarea_ledc     	B	5	3368	9	-1
+ipc0           	S	1	388	1	0
+
+Uso de CPU acumulado desde arranque:
+tarea_consola  	87878		<1%
+IDLE1          	1002851307		99%
+IDLE0          	974355187		96%
+carga1         	27889546		2%
+aviso          	352496		<1%
+informe        	27221		<1%
+periodica      	524485		<1%
+carga2         	296498		<1%
+Tmr Svc        	3660808		<1%
+p2_alta        	609		<1%
+p2_media       	995977		<1%
+p2_baja        	427745		<1%
+tarea_pulsador 	160		<1%
+guardiana      	1784716		<1%
+esp_timer      	4020963		<1%
+p4_medida      	4450765		<1%
+tarea_ledc     	42		<1%
+ipc0           	32388		<1%
+ipc1           	32331		<1%
+
+[0;32mI (1011311) GUARDIANA: ERROR_LECTURA n=1011 t=1011075057 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1012311) GUARDIANA: ERROR_LECTURA n=1012 t=1012075000 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1013311) GUARDIANA: ERROR_LECTURA n=1013 t=1013075003 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1014311) GUARDIANA: ERROR_LECTURA n=1014 t=1014074997 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1015311) GUARDIANA: ERROR_LECTURA n=1015 t=1015075006 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1016311) GUARDIANA: ERROR_LECTURA n=1016 t=1016074994 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1017311) GUARDIANA: ERROR_LECTURA n=1017 t=1017075001 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1018311) GUARDIANA: ERROR_LECTURA n=1018 t=1018075000 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1019311) GUARDIANA: ERROR_LECTURA n=1019 t=1019075003 us error=ESP_ERR_INVALID_RESPONSE[0m
+[0;32mI (1020311) GUARDIANA: ERROR_LECTURA n=1020 t=1020074991 us error=ESP_ERR_INVALID_RESPONSE[0m

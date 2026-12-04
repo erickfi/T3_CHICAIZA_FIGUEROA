@@ -855,29 +855,8 @@ Como limitación, no se implementa todavía la edición mediante
 la tecla de retroceso. Por este motivo, la última consulta de
 `p1 cuentas` de la integración complementaria fue rechazada.
 
-## 12. Arquitectura de las ideas de proyecto
 
-### Chicaiza Freddy
-
-Pendiente de incorporar la propuesta individual.
-
-| Recurso o mensaje | Productor | Consumidor | Mecanismo y justificación |
-|---|---|---|---|
-| Pendiente | - | - | - |
-
-### Figueroa Erick
-
-Pendiente de incorporar la propuesta individual.
-
-| Recurso o mensaje | Productor | Consumidor | Mecanismo y justificación |
-|---|---|---|---|
-| Pendiente | - | - | - |
-
-Para cada propuesta se deben concretar las prioridades y
-afinidades de las tareas, los puntos de medida de latencia
-y la tarea propietaria de cada salida.
-
-## 13. Referencias y asistencia
+## 12. Referencias y asistencia
 
 ### Material docente
 
@@ -899,15 +878,4 @@ y la tarea propietaria de cada salida.
 
 ### Herramientas de asistencia
 
-Se ha utilizado ChatGPT (OpenAI) como herramienta de asistencia
-para el análisis del guion, propuestas de implementación de
-P1 a P4, integración de componentes, revisión de código,
-preparación de pruebas, análisis de resultados y redacción
-de la documentación técnica.
-
-La revisión, compilación, montaje, ejecución de las pruebas
-y publicación del código corresponden a los integrantes
-del equipo.
-
-Los resultados experimentales proceden de los archivos
-guardados en el repositorio.
+Asistencia mediante ChatGPT (OpenAI) para revisión de código, análisis de compatibilidad entre componentes, propuestas de integración y redacción técnica. Las pruebas y validaciones finales corresponden a los autores del proyecto.

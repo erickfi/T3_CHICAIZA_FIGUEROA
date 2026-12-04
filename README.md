@@ -41,10 +41,8 @@ Desde una terminal de ESP-IDF:
 ```bash
 idf.py set-target esp32s3
 idf.py build
-idf.py -p COMx flash monitor
+idf.py -p COM5 flash monitor
 ```
-
-Se debe sustituir `COMx` por el puerto correspondiente a la placa.
 
 La configuración del proyecto se recoge en
 [`sdkconfig.defaults`](sdkconfig.defaults).
@@ -249,7 +247,7 @@ ascendentes y descendentes del umbral de 25 °C.
 Los periodos de escritura y lectura son coprimos:
 
 $$
-\operatorname{mcd}(1000,97)=1
+MCD(1000,97)=1
 $$
 
 Esto permite variar la fase relativa entre ambas tareas y detectar
